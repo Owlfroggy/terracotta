@@ -114,7 +114,7 @@ function renderNamespaceTree(namespace: NamespaceDefinition, depth: number = 0):
         seen.add(current);
 
         const indent = "  ".repeat(currentDepth);
-        lines.push(`${indent}- ${current.getPath()}`);
+        lines.push(`${indent}- ${current.getStringifiedPath()}`);
 
         const childNamespaces = Object.values(current.namespaces)
             .flat()
@@ -155,7 +155,7 @@ function renderSmallNamespaceMembers(namespace: NamespaceDefinition, depth: numb
         const totalMembers = memberEntries.reduce((sum, [, members]) => sum + members.length, 0);
 
         if (current.identifier === "#ROOT" || (!builtinNamespaceNames.has(current.identifier) && current.identifier !== "#ROOT")) {
-            lines.push(`${indent}- ${current.getPath()} (${totalMembers} members)`);
+            lines.push(`${indent}- ${current.getStringifiedPath()} (${totalMembers} members)`);
             for (const [name, members] of memberEntries) {
                 const memberLabel = members.length > 1 ? `${name} (${members.length})` : name;
                 lines.push(`${indent}  - ${memberLabel}`);

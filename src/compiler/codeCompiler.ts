@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement } from "../ast/statement.ts";
+import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement, NamespaceStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { isVariableEntry, TypeProcessor, VariableScope } from "../typeProcessor/typeProcessor.ts";
 import { getOrCreateDictLayer, getOrCreateMapLayer, ps, tcParseNumber, toNameCase, upperFirst } from "../util/utils.ts";
@@ -380,12 +380,15 @@ export class CodeCompiler {
                         : `Total number of parameters cannot exceed ${MAX_FUNCTION_PARAMS}`
                     );
                 }
+
+                let envFrame = this.env.types.getNodeFrame(s);
+                let functionName = envFrame.getRelevantNamespace().getPrefix()+s.name.value;
                 
-                lineEntry = this.getLineEntry(headerType, s.name.value);
+                lineEntry = this.getLineEntry(headerType, functionName);
                 if (headerType == DFCodeblockName.FUNCTION) lineEntry.returnTypes = tcReturnTypes;
-                statementMap.getOrInsert(s.headerType, new Map()).getOrInsert(s.name.value,[]).push(s);
+                statementMap.getOrInsert(s.headerType, new Map()).getOrInsert(functionName,[]).push(s);
                 lineEntry.headerBlock = new ActionBlock(s.headerType, {
-                    action: s.name.value,
+                    action: functionName,
                     args: parameters
                 })
             }
@@ -394,6 +397,10 @@ export class CodeCompiler {
                 continue;
             }
             else if (s instanceof ExpressionStatement && s.expression instanceof VariableExpression) {
+                continue;
+            }
+            else if (s instanceof NamespaceStatement && s.chunk instanceof ChunkExpression) {
+                declarationsToCompile.push(...this.processLineDeclarations(s.chunk.statements));
                 continue;
             }
             else {
@@ -720,7 +727,7 @@ export class CodeCompiler {
                 // todo: special error messages for if the namespace is a player action or game action or whatever
                 let name: string
                 if (accessee instanceof NamespaceValue) {
-                    name = `'${accessee.namespace.identifier}'`;
+                    name = `'${accessee.namespace.getStringifiedPath()}'`;
                 } else {
                     name = accesseeType.name
                 }
@@ -789,6 +796,9 @@ export class CodeCompiler {
             let definition = accesseeType.getPropertyDefinition(accessor, this.env.types);
             if (definition instanceof FunctionDefinition) {
                 return [new FunctionValue(definition, accessee instanceof TangibleValue ? accessee : undefined, expression), code];
+            }
+            else if (definition instanceof NamespaceDefinition) {
+                return [new NamespaceValue(definition,expression), code];
             }
             else if (definition instanceof ValueDefinition) {
                 return definition.compile(this.getEvaluationContext(context.perSelectedMode));

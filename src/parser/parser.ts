@@ -1,6 +1,6 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
 import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression } from "../ast/expression.ts";
-import { EventStatement, ExpressionStatement, RepeatStatement, ReturnStatement, SingleKeywordStatement, Statement, FunctionStatement, IfStatement, WhileStatement, ForStatement, DoStatement, AssignmentStatement, PerSelectedStatement, DeclareStatement, IncrementStatement } from "../ast/statement.ts";
+import { EventStatement, ExpressionStatement, RepeatStatement, ReturnStatement, SingleKeywordStatement, Statement, FunctionStatement, IfStatement, WhileStatement, ForStatement, DoStatement, AssignmentStatement, PerSelectedStatement, DeclareStatement, IncrementStatement, NamespaceStatement } from "../ast/statement.ts";
 import { Token, TokenType, BindingPower } from "../ast/token.ts";
 import { ErrorPositionMode, ErrorType, TCError, TCNodeError } from "../error/error.ts";
 import { dirWithoutRelations } from "../util/debug.ts";
@@ -131,6 +131,9 @@ export class Parser {
             [TokenType.FUNCTION,            this.parseFunctionStatement],
             [TokenType.PROCESS,             this.parseFunctionStatement],
             [TokenType.DECLARE,             this.parseDeclareStatement],
+
+            [TokenType.NAMESPACE,           this.parseNamespaceStatement],
+            [TokenType.IMPORT,              this.parseImportStatement],
 
             [TokenType.FOR,                 this.parseForStatement],
             [TokenType.REPEAT,              this.parseRepeatStatement],
@@ -715,6 +718,33 @@ export class Parser {
         let subStatement = this.parseExpressionStatement();
         this.expect(TokenType.SEMICOLON);
         return new DeclareStatement(keyword, subStatement);
+    }
+
+    parseNamespaceStatement = (): NamespaceStatement => {
+        let keyword = this.consume();
+        let path: Token[] = [];
+        // let identifierthis.expect(TokenType.IDENTIFIER,false);
+
+        // path parsing
+        while (true) { //evil
+            let [currentSegment, isIdentifier] = this.expect(TokenType.IDENTIFIER,true,true);
+            if (!isIdentifier) break;
+
+            path.push(currentSegment);
+            let [nextToken, nextTokenValid] = this.expect([TokenType.DOT,TokenType.OPEN_CURLY],false);
+            if (nextToken.type == TokenType.DOT) {
+                this.consume();
+                // require there to be another identifier after the dot
+                let [_, found] = this.expect(TokenType.IDENTIFIER,false,true);
+                if (!found) break;
+            } else {
+                break;
+            }
+        }
+
+        let [_, openCurlyFound] = this.expect(TokenType.OPEN_CURLY, false);
+        let chunk = openCurlyFound ? this.parseChunkExpression(TokenType.OPEN_CURLY, TokenType.CLOSE_CURLY)! : new MissingExpression(this.currentToken().startPos);
+        return new NamespaceStatement(keyword, path, chunk);
     }
 
     parseExpressionStatement = (): ExpressionStatement | AssignmentStatement | IncrementStatement => {

@@ -192,6 +192,7 @@ export class Lexer {
             this.makeKeywordPattern(TokenType.FUNCTION,         "function"),
             this.makeKeywordPattern(TokenType.PROCESS,          "process"),
             this.makeKeywordPattern(TokenType.DECLARE,          "declare"),
+            this.makeKeywordPattern(TokenType.NAMESPACE,        "namespace"),
             
             this.makeKeywordPattern(TokenType.CALL,             "call"),
             this.makeKeywordPattern(TokenType.START,            "start"),

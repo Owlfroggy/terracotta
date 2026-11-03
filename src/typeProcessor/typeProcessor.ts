@@ -1,6 +1,6 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
 import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, GroupExpression, ListExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
-import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement } from "../ast/statement.ts";
+import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { ErrorType, TCError, TCNodeError } from "../error/error.ts";
 import { Operations } from "../compiler/operations.ts";
@@ -204,6 +204,19 @@ export class EnvironmentFrame {
         return entry.type ?? Type.unknown;
     }
 
+    /** 
+     * Gets the lowest-down namespace that this environment frame is a part of 
+     * Takes the namespaces of ancestor frames into account
+     * */
+    getRelevantNamespace(): NamespaceDefinition {
+        let frame: EnvironmentFrame | null = this;
+        while (frame != null) {
+            if (frame.namespace) return frame.namespace;
+            frame = frame.parent;
+        }
+        throw new Error("envframe.getRelevantNamespace() somehow found nothing. Is this frame somehow detached from the global namespace?")
+    }
+
     /** Will return the entry list for every scope,name combination that exists WITHIN THIS FRAME!! 
      * 
      * This will NOT look in child or parent frames.
@@ -317,6 +330,28 @@ export class TypeProcessor {
             return Type.list(Type.any);
         }
         return type;
+    }
+
+    /** 
+     * Returns the existing namespace definition at this path, or
+     * will create every non-existent layer in the path if the full
+     * path does not already exist.
+     * 
+     * TODO(namespaces): make sure theres no shenanigans that happen if u pass in an empty path
+     * TODO(namespaces): handle conflicts when a namespace and other member types try to share the same name
+     * */
+    getOrCreateNamespace(path: string[]): NamespaceDefinition {
+        let n: NamespaceDefinition = this.globalNamespace;
+        for (const segment of path) {
+            let candidate = n.getMemberOfType(segment, NamespaceDefinition);
+            // create namespace if it doesn't exist yet but could
+            if (!candidate) {
+                candidate = new NamespaceDefinition(segment);
+                n.addMember(segment, candidate);
+            }
+            n = candidate;
+        }
+        return n;
     }
 
     public resolveIdentifier(identifier: Token): VariableEntry | Definition | null {
@@ -529,19 +564,17 @@ export class TypeProcessor {
             }
 
             // frame here will be the function's chunk's frame so the parent needs to be accessed 
-            if (frame.parent?.astNode instanceof RootNode) {
-                let isProcess = statement.headerType == DFCodeblockName.PROCESS;
-                this.globalNamespace.addMember(statement.name.value,
-                    new FunctionDefinition(statement.name.value)
-                    .withAction(isProcess ? actions.get(DFCodeblockName.START_PROCESS)?.dynamic : actions.get(DFCodeblockName.CALL_FUNCTION)?.dynamic)
-                    .withDescription(commentsToDocumentation(statement.attachedComments))
-                    .withSignatures([{params: signatureParams}])
-                    .withReturnType(returnType)
-                    .withCompilationBody(isProcess ? COMPILE_START_PROCESS : COMPILE_CALL_FUNCTION)
-                    .withASTNode(statement)
-                    .withFlags({isProcess})
-                );
-            }
+            let isProcess = statement.headerType == DFCodeblockName.PROCESS;
+            frame.getRelevantNamespace().addMember(statement.name.value,
+                new FunctionDefinition(statement.name.value)
+                .withAction(isProcess ? actions.get(DFCodeblockName.START_PROCESS)?.dynamic : actions.get(DFCodeblockName.CALL_FUNCTION)?.dynamic)
+                .withDescription(commentsToDocumentation(statement.attachedComments))
+                .withSignatures([{params: signatureParams}])
+                .withReturnType(returnType)
+                .withCompilationBody(isProcess ? COMPILE_START_PROCESS : COMPILE_CALL_FUNCTION)
+                .withASTNode(statement)
+                .withFlags({isProcess})
+            );
         }
         // repeat counter var
         else if (statement instanceof RepeatStatement && statement.countExpression && statement.chunk) {
@@ -701,7 +734,6 @@ export class TypeProcessor {
                     }
 
                     if (c instanceof ChunkExpression) {
-                        // console.log(c.parent.constructor.name)
                         let subFrame: EnvironmentFrame;
                         // consider contents of perselected statements to be on the same level as the statement's parent
                         if (statement instanceof PerSelectedStatement) { 
@@ -709,6 +741,15 @@ export class TypeProcessor {
                         } else {
                             subFrame = frame.addChild(c);
                             this.framesByASTNode.set(c, subFrame);
+                        }
+
+                        // handle namespace statements
+                        if (statement instanceof NamespaceStatement) {
+                            let path = defaultFrame.getRelevantNamespace().getPath();
+                            for (const segment of statement.path) {
+                                path.push(segment.value);
+                            }
+                            subFrame.namespace = this.getOrCreateNamespace(path);
                         }
                         // these functions need to be called in this order since
                         // `c.statements`'s variables could be influenced by the result of

@@ -8,6 +8,8 @@ export enum TokenType {
     FUNCTION,
     PROCESS,
     DECLARE,
+    NAMESPACE,
+    IMPORT,
 
     CALL,
     START,

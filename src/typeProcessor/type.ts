@@ -310,6 +310,7 @@ export class Type {
         if (!(p in namespace.members)) return Type.void;
         return getNamespaceMemberType(namespace, p);
     };
+    // TODO(namespaces): update this to use paths instead?
     public readonly getPropertyDefinition = (p: string, typeProcessor: TypeProcessor): Definition | null => {
         return typeProcessor.globalNamespace.namespaces[this.name]?.[0]?.getMember(p) ?? null;
     }

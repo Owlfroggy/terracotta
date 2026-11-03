@@ -180,3 +180,18 @@ export class ReturnStatement extends Statement {
         public values: Expression[],
     ) {super(keyword.startPos, values.length > 0 ? values[values.length-1].endPos : keyword.endPos);}
 }
+
+export class NamespaceStatement extends Statement {
+    constructor(
+        public keyword: Token,
+        public path: Token[],
+        public chunk: ChunkExpression | MissingExpression,
+    ) {super(keyword.startPos, chunk.endPos)}
+}
+
+export class ImportStatement extends Statement {
+    constructor(
+        public keyword: Token,
+        public path: Token[],
+    ) {super(keyword.startPos, path.length > 0 ? path[path.length-1].endPos : keyword.endPos);}
+}

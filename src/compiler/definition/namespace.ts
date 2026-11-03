@@ -36,22 +36,32 @@ export class NamespaceDefinition extends Definition {
 		}
 		return this;
 	}
-	getPath(): string {
-		let n: NamespaceDefinition | null = this.parent;
-		let out = this.identifier;
-		while (n != null) {
-			out = n.identifier + "." + out;
+	getPath(): string[] {
+		let out: string[] = [];
+		let n: NamespaceDefinition | null = this;
+		while (n != null && n.parent != null) {
+			out.unshift(n.identifier);
 			n = n.parent;
 		}
 		return out;
 	}
+	/** Gets the path as one string, with each segment separated by the delimiter */
+	getStringifiedPath(delimiter: string = "."): string {
+		return this.getPath().join(delimiter);
+	}
+	// TODO(namespaces): investigate whether or not hashes can be used instead of paths here
+	// it would only work with schemaless namespaces but still
+	getPrefix(): string {
+		if (this.parent == null) return "";
+		return "@__TC_NSM_"+this.getStringifiedPath(".")+"_"
+	}
 	addMember(identifier: string, member: Definition) {
 		// TODO: use full namespace paths
 		if (member == this) {
-			throw new Error(`Attempted to add namespace '${this.getPath()}' to itself.`)
+			throw new Error(`Attempted to add namespace '${this.getStringifiedPath()}' to itself.`)
 		}
 		if (member.parent != null) {
-			throw new Error(`Attempted to add member '${identifier}' (${member.constructor.name}) to namespace '${this.getPath()}' but it already had a parent (old parent: '${member.parent.getPath()}')`)
+			throw new Error(`Attempted to add member '${identifier}' (${member.constructor.name}) to namespace '${this.getStringifiedPath()}' but it already had a parent (old parent: '${member.parent.getStringifiedPath()}')`)
 		}
 		
 		member.parent = this;
@@ -76,6 +86,17 @@ export class NamespaceDefinition extends Definition {
 
 	getMember(identifier: string): Definition | undefined {
 		return this.members[identifier]?.[0];
+	}
+
+	getMemberOfType<T extends Definition>(identifier: string, memberType: new (...args: any[]) => T): T | undefined {
+		let members = this.members[identifier];
+		if (!members) return undefined;
+		for (const m of members) {
+			if (m instanceof memberType) {
+				return m;
+			}
+		}
+		return undefined;
 	}
 
 	*iterateMembers(): Generator<[identifier: string, member: Definition]> {
