@@ -281,7 +281,26 @@ function generateDefinitionCompletion(name: string, def: Definition, allowCallOr
         };
         if (def.autocompleteSortPrefix) item.sortText = def.autocompleteSortPrefix + name;
         documentation = `\`\`\`tc\n${name}: ${def.type.toString()}\n\`\`\` \nThis property can be accessed and assigned to.`;
-    } else {
+    }
+    else if (def instanceof NamespaceDefinition) {
+        // TODO(namespaces): fix this
+        // let isTypeNamespace = (id in TYPE_NAMESPACES && id != "var");
+        let isTypeNamespace = false;
+        item = {
+            label: name,
+            kind: isTypeNamespace ? CompletionItemKind.Class : CompletionItemKind.Module,
+            commitCharacters: ["."],
+            documentation: isTypeNamespace ? {
+                kind: "markdown",
+                value: (TYPE_DESCRIPTIONS[name] ?? "") + `\n\nAccess this as a namespace (e.g. \`${name}.${Object.keys(def.members)[0]}\`) for related functions.`
+            } : 
+            def.nameFunction ? {
+                kind: "markdown",
+                value: def.nameFunction.description ?? ""
+            } : undefined
+        };
+    }
+    else {
         item = {label: "❌INTERNAL ERROR!❌"};
         documentation = `Could not generate completion item for definition of type ${def.constructor.name}`
     }
@@ -1188,33 +1207,25 @@ export class LanguageServer {
             //=- generic stuff -=\\
             //=-----------------=\\
             if (includeGenerics) {
-                // namespaces
-                for (const [id, [namespace]] of Object.entries(doc.workspace.typeProcessor.globalNamespace.namespaces)) {
-                    // TODO(namespaces): fix this
-                    // let isTypeNamespace = (id in TYPE_NAMESPACES && id != "var");
-                    let isTypeNamespace = false;
-                    items.push({
-                        label: id,
-                        kind: isTypeNamespace ? CompletionItemKind.Class : CompletionItemKind.Module,
-                        commitCharacters: ["."],
-                        documentation: isTypeNamespace ? {
-                            kind: "markdown",
-                            value: (TYPE_DESCRIPTIONS[id] ?? "") + `\n\nAccess this as a namespace (e.g. \`${id}.${Object.keys(namespace.members)[0]}\`) for related functions.`
-                        } : 
-                        namespace.nameFunction ? {
-                            kind: "markdown",
-                            value: namespace.nameFunction.description ?? ""
-                        } : undefined
-                    });
-                }
                 // keywords
                 items.push(...keywordCompletions);
                 
-                // variables and functions
+                // variables
                 items.push(...generateVariableCompletions(envFrame, node.startPos));
-                items.push(...Object.values(doc.workspace.typeProcessor.globalNamespace.functions).flatMap(
-                    funcs => funcs.map(f => generateDefinitionCompletion(f.name, f))
-                ));
+
+                // global namespace members
+                for (const [name, defs] of Object.entries(doc.workspace.typeProcessor.globalNamespace.members)) {
+
+                    // this intentionally pulls out only one member under a given name
+                    for (const d of defs) {
+                        // dont include processes in completion items
+                        if (d instanceof FunctionDefinition && d.flags.isProcess) {
+                            continue;
+                        }
+                        items.push(generateDefinitionCompletion(name, d));
+                        break;
+                    }
+                }
 
                 // for loop actions
                 let closestForLoop = node.getClosestAncestor(ForStatement);
@@ -1241,9 +1252,6 @@ export class LanguageServer {
 
             // final pass: filter out all deprecated items
             items = items.filter(item => item.data?.deprecationMessage === undefined);
-
-
-
 
             slog ("Returned",items.length,"items")
             let response: CompletionList = {
