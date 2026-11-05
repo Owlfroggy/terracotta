@@ -1213,18 +1213,17 @@ export class LanguageServer {
                 // variables
                 items.push(...generateVariableCompletions(envFrame, node.startPos));
 
-                // global namespace members
-                for (const [name, defs] of Object.entries(doc.workspace.typeProcessor.globalNamespace.members)) {
-
-                    // this intentionally pulls out only one member under a given name
-                    for (const d of defs) {
-                        // dont include processes in completion items
-                        if (d instanceof FunctionDefinition && d.flags.isProcess) {
-                            continue;
+                // namespace members
+                let frame: EnvironmentFrame | null = envFrame;
+                while (frame != null) {
+                    // TODO(namespaces): handle name conflicts more gracefully
+                    // TODO(namespaces): handle processes correctly (remember that global namespace needs to be treated different from custom namespaces)
+                    if (frame.namespace) {
+                        for (const [name, def] of frame.namespace.iterateMembers()) {
+                            items.push(generateDefinitionCompletion(name, def))
                         }
-                        items.push(generateDefinitionCompletion(name, d));
-                        break;
                     }
+                    frame = frame.parent;
                 }
 
                 // for loop actions
@@ -1247,8 +1246,8 @@ export class LanguageServer {
                 }
             }
 
-            items.push(generateNamespaceTreeCompletionItem(doc.workspace.typeProcessor.globalNamespace));
-            items.push(generateSmallNamespaceMembersCompletionItem(doc.workspace.typeProcessor.globalNamespace));
+            // items.push(generateNamespaceTreeCompletionItem(doc.workspace.typeProcessor.globalNamespace));
+            // items.push(generateSmallNamespaceMembersCompletionItem(doc.workspace.typeProcessor.globalNamespace));
 
             // final pass: filter out all deprecated items
             items = items.filter(item => item.data?.deprecationMessage === undefined);
