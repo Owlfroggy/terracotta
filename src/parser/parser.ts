@@ -1,6 +1,6 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
 import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression } from "../ast/expression.ts";
-import { EventStatement, ExpressionStatement, RepeatStatement, ReturnStatement, SingleKeywordStatement, Statement, FunctionStatement, IfStatement, WhileStatement, ForStatement, DoStatement, AssignmentStatement, PerSelectedStatement, DeclareStatement, IncrementStatement, NamespaceStatement } from "../ast/statement.ts";
+import { EventStatement, ExpressionStatement, RepeatStatement, ReturnStatement, SingleKeywordStatement, Statement, FunctionStatement, IfStatement, WhileStatement, ForStatement, DoStatement, AssignmentStatement, PerSelectedStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement } from "../ast/statement.ts";
 import { Token, TokenType, BindingPower } from "../ast/token.ts";
 import { ErrorPositionMode, ErrorType, TCError, TCNodeError } from "../error/error.ts";
 import { dirWithoutRelations } from "../util/debug.ts";
@@ -29,6 +29,7 @@ export class Parser {
     tokenNUDProperties: Map<TokenType, NUDProcessingProperties>;
     tokenLEDProperties: Map<TokenType, LEDProcessingProperties>;
     tokenStatementProcessors: Map<TokenType, (() => Statement | null)>;
+    namespaceExtraStatementProcessors: [(token: Token) => boolean, () => Statement | null][];
     position: number = 0;
 
     constructor(
@@ -147,6 +148,9 @@ export class Parser {
             [TokenType.BREAK,               this.parseSingleKeywordStatement],
             [TokenType.CONTINUE,            this.parseSingleKeywordStatement],
         ]);
+        this.namespaceExtraStatementProcessors = [
+            [(token: Token) => (token.type == TokenType.IDENTIFIER && token.value == "var"), this.parseNamespaceVariableStatement]
+        ];
     }
 
 
@@ -617,7 +621,7 @@ export class Parser {
         return new SelectionExpression(keyword, nameInverterToken, name, inverterToken);
     }
 
-    parseChunkExpression = (openerType: TokenType, closerType: TokenType): ChunkExpression | null => {
+    parseChunkExpression = (openerType: TokenType, closerType: TokenType, extraStatementProcessors?: [triggerCondition: (token: Token) => boolean, processor: () => Statement | null][]): ChunkExpression | null => {
         let opener: Token;
         let openerFound = false;
         if (openerType == TokenType.MISSING) {
@@ -633,10 +637,23 @@ export class Parser {
             let currentTokenType = this.currentToken().type;            
             if (currentTokenType == closerType || currentTokenType == TokenType.EOF) break;
 
-            let useSpecialStatement = this.tokenStatementProcessors.has(currentTokenType);
+            let statementProcessor: (() => Statement | null) | undefined;
+
+            if (extraStatementProcessors) {
+                for (const [triggerCondition, processor] of extraStatementProcessors) {
+                    if (triggerCondition(this.currentToken())) {
+                        statementProcessor = processor;
+                        break;
+                    }
+                }
+            }
+            if (statementProcessor == null && this.tokenStatementProcessors.has(currentTokenType)) {
+                statementProcessor = this.tokenStatementProcessors.get(currentTokenType)!;
+            }
+
             let statement: Statement | null = null;
-            if (useSpecialStatement) {
-                statement = this.tokenStatementProcessors.get(currentTokenType)!()
+            if (statementProcessor) {
+                statement = statementProcessor()
             }
             // if the special processor failed out, fall back to parsing an expression
             if (statement == null) {
@@ -720,6 +737,23 @@ export class Parser {
         return new DeclareStatement(keyword, subStatement);
     }
 
+    parseNamespaceVariableStatement = (): NamespaceVariableStatement | null => {
+        let keyword = this.consume();
+        let [identifier, identifierFound] = this.expect(TokenType.IDENTIFIER, true, true);
+        if (!identifierFound) return null;
+        let type = this.parseTypeAssignmentExpression(true);
+
+        let operator: Token | null = null;
+        let defaultValue: Expression | null = null;
+        if (this.currentToken().type == TokenType.EQUALS) {
+            operator = this.consume();
+            defaultValue = this.parseExpression(BindingPower.DEFAULT);
+        }
+        this.expect(TokenType.SEMICOLON);
+
+        return new NamespaceVariableStatement(keyword, identifier, type, operator, defaultValue);
+    }
+
     parseNamespaceStatement = (): NamespaceStatement => {
         let keyword = this.consume();
         let path: Token[] = [];
@@ -743,7 +777,7 @@ export class Parser {
         }
 
         let [_, openCurlyFound] = this.expect(TokenType.OPEN_CURLY, false);
-        let chunk = openCurlyFound ? this.parseChunkExpression(TokenType.OPEN_CURLY, TokenType.CLOSE_CURLY)! : new MissingExpression(this.currentToken().startPos);
+        let chunk = openCurlyFound ? this.parseChunkExpression(TokenType.OPEN_CURLY, TokenType.CLOSE_CURLY,this.namespaceExtraStatementProcessors)! : new MissingExpression(this.currentToken().startPos);
         return new NamespaceStatement(keyword, path, chunk);
     }
 

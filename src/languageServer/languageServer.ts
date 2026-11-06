@@ -35,6 +35,7 @@ import { ValueDefinition } from "../compiler/definition/value.ts";
 import { PropertyDefinition } from "../compiler/definition/property.ts";
 import { Definition } from "../compiler/definition/base.ts";
 import { NamespaceDefinition } from "../compiler/definition/namespace.ts";
+import { NamespaceVariableDefinition } from "../compiler/definition/namespaceVariable.ts";
 
 type ServerTCConfiguration = {
     dfRank: DFRank,
@@ -299,6 +300,19 @@ function generateDefinitionCompletion(name: string, def: Definition, allowCallOr
                 value: def.nameFunction.description ?? ""
             } : undefined
         };
+    }
+    else if (def instanceof NamespaceVariableDefinition) {
+        item = {
+            label: name,
+            kind: CompletionItemKind.Field,
+            sortText: name,
+        }
+        let pathString = "";
+        if (def.parent instanceof NamespaceDefinition) {
+            pathString = `\n\nFull path: \`${def.parent.getStringifiedPath()}.${def.identifier}\``
+        }
+        documentation = `\`\`\`tc\n${name}: ${def.type.toString()}\n\`\`\`${pathString}`;
+        if (def.description) documentation = def.description + "\n\n" + documentation;
     }
     else {
         item = {label: "❌INTERNAL ERROR!❌"};

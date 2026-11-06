@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement, NamespaceStatement } from "../ast/statement.ts";
+import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { isVariableEntry, TypeProcessor, VariableScope } from "../typeProcessor/typeProcessor.ts";
 import { getOrCreateDictLayer, getOrCreateMapLayer, ps, tcParseNumber, toNameCase, upperFirst } from "../util/utils.ts";
@@ -30,6 +30,7 @@ import { FunctionCallExtraInfo, FunctionDefinition } from "./definition/function
 import { ValueDefinition } from "./definition/value.ts";
 import { PropertyDefinition } from "./definition/property.ts";
 import { NamespaceDefinition } from "./definition/namespace.ts";
+import { NamespaceVariableDefinition } from "./definition/namespaceVariable.ts";
 
 export type EventType = DFCodeblockName.PLAYER_EVENT | DFCodeblockName.ENTITY_EVENT | DFCodeblockName.GAME_EVENT;
 export type UserMethodType = DFCodeblockName.FUNCTION | DFCodeblockName.PROCESS; 
@@ -205,6 +206,7 @@ export class CodeCompiler {
 
         for (const s of statements) {
             let lineEntry: CodeLineEntry;
+            let envFrame = this.env.types.getNodeFrame(s);
 
             if (s instanceof EventStatement) {
                 let headerType: HeaderType = DFCodeblockName[TokenType[s.type.type]];
@@ -381,7 +383,6 @@ export class CodeCompiler {
                     );
                 }
 
-                let envFrame = this.env.types.getNodeFrame(s);
                 let functionName = envFrame.getRelevantNamespace().getPrefix()+s.name.value;
                 
                 lineEntry = this.getLineEntry(headerType, functionName);
@@ -402,6 +403,14 @@ export class CodeCompiler {
             else if (s instanceof NamespaceStatement && s.chunk instanceof ChunkExpression) {
                 declarationsToCompile.push(...this.processLineDeclarations(s.chunk.statements));
                 continue;
+            }
+            else if (s instanceof NamespaceVariableStatement) {
+                let relevantNamespace = envFrame.getRelevantNamespace();
+                if (relevantNamespace.isGlobalNamespace()) {
+                    // error will have already been reported by the type processor
+                    continue;
+                }
+                continue; // TODO(namespaces): initialize default value if it's present
             }
             else {
                 this.reportError(s, "This kind of statement can only be placed in an event, function, or process");
@@ -800,6 +809,14 @@ export class CodeCompiler {
             else if (definition instanceof NamespaceDefinition) {
                 return [new NamespaceValue(definition,expression), code];
             }
+            else if (definition instanceof NamespaceVariableDefinition) {
+                if (definition.parent instanceof NamespaceDefinition) {
+                    return [new VariableValue(definition.parent.getPrefix()+definition.identifier,VariableScope.GLOBAL,definition.type,expression), []];
+                } else {
+                    this.reportError(expression,`(INTERNAL COMPILER ERROR) Namespace variable definition ${definition.identifier} is not parented to a namespace\n`);
+                    return [new MissingValue(expression), []];
+                }
+            }
             else if (definition instanceof ValueDefinition) {
                 return definition.compile(this.getEvaluationContext(context.perSelectedMode));
             }
@@ -1047,6 +1064,13 @@ export class CodeCompiler {
                         return [new NamespaceValue(resolved, e), []];
                     } else if (resolved instanceof FunctionDefinition) {
                         return [new FunctionValue(resolved, undefined, e), []];
+                    } else if (resolved instanceof NamespaceVariableDefinition) {
+                        if (resolved.parent instanceof NamespaceDefinition) {
+                            return [new VariableValue(resolved.parent.getPrefix()+resolved.identifier,VariableScope.GLOBAL,resolved.type,e), []];
+                        } else {
+                            this.reportError(e,`(INTERNAL COMPILER ERROR) Namespace variable definition ${resolved.identifier} is not parented to a namespace\n`);
+                            return [new MissingValue(e), []];
+                        }
                     } else if (isVariableEntry(resolved)) {
                         return [new VariableValue(resolved.id.name, resolved.id.scope, resolved.type ?? undefined, e), []];
                     }

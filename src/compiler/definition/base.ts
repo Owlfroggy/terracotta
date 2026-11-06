@@ -1,5 +1,6 @@
 import type { FunctionDefinition } from "./function.ts";
 import type { NamespaceDefinition } from "./namespace.ts";
+import { NamespaceVariableDefinition } from "./namespaceVariable.ts";
 import type { PropertyDefinition } from "./property.ts";
 import type { ValueDefinition } from "./value.ts";
 
@@ -8,6 +9,7 @@ export enum DefinitionType {
   VALUE,
   PROPERTY,
   NAMESPACE,
+  NAMESPACE_VARIABLE,
 }
 
 export abstract class Definition {
@@ -31,6 +33,10 @@ export abstract class Definition {
 
   isNamespaceDefinition(this: Definition): this is NamespaceDefinition {
     return this.definitionType === DefinitionType.NAMESPACE;
+  }
+
+  isNamespaceVariableDefinition(this: Definition): this is NamespaceVariableDefinition {
+    return this.definitionType === DefinitionType.NAMESPACE_VARIABLE;
   }
 
   /** 

@@ -1,6 +1,6 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
 import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, GroupExpression, ListExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
-import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement } from "../ast/statement.ts";
+import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement, NamespaceVariableStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { ErrorType, TCError, TCNodeError } from "../error/error.ts";
 import { Operations } from "../compiler/operations.ts";
@@ -17,6 +17,9 @@ import { commentsToDocumentation } from "../ast/documenter.ts";
 import { FunctionDefinition, ParameterSignatureEntry } from "../compiler/definition/function.ts";
 import { Definition } from "../compiler/definition/base.ts";
 import { NamespaceDefinition } from "../compiler/definition/namespace.ts";
+import { ValueDefinition } from "../compiler/definition/value.ts";
+import { VariableValue } from "../compiler/codeValue.ts";
+import { NamespaceVariableDefinition } from "../compiler/definition/namespaceVariable.ts";
 
 export enum VariableScope {
     SAVED,
@@ -724,6 +727,24 @@ export class TypeProcessor {
                     astNode: variableExpr,
                     description: commentsToDocumentation(statement.attachedComments)
                 });
+            }
+            // namespace variable declarations
+            else if (statement instanceof NamespaceVariableStatement) {
+                let relevantNamespace = defaultFrame.getRelevantNamespace();
+                if (relevantNamespace.isGlobalNamespace()) {
+                    this.reportError(statement.keyword,"Declarations using the 'var' keyword can only be placed in namespaces.");
+                    continue;
+                }
+                
+                let type = statement.type ? this.evaluateExplicitType(statement.type.type) : Type.any;
+
+                relevantNamespace.addMember(statement.identifier.value,
+                    new NamespaceVariableDefinition(
+                        statement.identifier.value,
+                        type,
+                        commentsToDocumentation(statement.attachedComments)
+                    )
+                )
             }
             //=- stuff below here is for entering child frames -=\\
             else {

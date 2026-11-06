@@ -104,4 +104,8 @@ export class NamespaceDefinition extends Definition {
 			yield [identifier, members[0]];
 		}
 	}
+
+	isGlobalNamespace(): boolean {
+		return this.parent == null;
+	}
 }

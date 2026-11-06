@@ -189,6 +189,18 @@ export class NamespaceStatement extends Statement {
     ) {super(keyword.startPos, chunk.endPos)}
 }
 
+/** Used for variable declarations in namespaces */
+export class NamespaceVariableStatement extends Statement {
+    constructor(
+        /** Note: due to shenanigans, this will be an identifier with value 'var' instead of a proper keyword */
+        public keyword: Token,
+        public identifier: Token,
+        public type: TypeAssignmentExpression | null,
+        public operator: Token | null,
+        public defaultValue: Expression | null,
+    ) {super(keyword.startPos, defaultValue?.endPos ?? operator?.endPos ?? type?.endPos ?? identifier.endPos)}
+}
+
 export class ImportStatement extends Statement {
     constructor(
         public keyword: Token,
