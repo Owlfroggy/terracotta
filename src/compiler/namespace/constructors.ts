@@ -901,6 +901,7 @@ export const ITEM_CONSTRUCTOR = (new FunctionDefinition("item")
 );
 
 export const LITEM_CONSTRUCTOR = (new FunctionDefinition("litem")
+    .withSpecialBehaviorKey("litem")
     .withDescription("Returns an item from an item library. \n\nVariables may be passed to the Library ID and Item ID parameters. Invalid library/item ids will return `0`.")
     .withReturnType(Type.item)
     .withSignatures([

@@ -1181,7 +1181,7 @@ export class LanguageServer {
                         ));
                     }
                 }
-                else if (definition == LITEM_CONSTRUCTOR) {
+                else if (definition.specialBehaviorKey == "litem") {
                     // library id
                     if (posIndexIsInListElement(callNode.args, index, 0)) {
                         doc.workspace.forEachItemLibrary(lib => {

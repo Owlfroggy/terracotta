@@ -75,6 +75,8 @@ export class FunctionDefinition extends Definition {
     deprecationMessage?: string;
     astNode?: FunctionStatement;
     autocompleteSortPrefix?: string;
+    // TODO(namespaces): update everywhere that was checking for definition equality to use this key instead
+    specialBehaviorKey?: string;
 
     constructor(name: string) {
         super(DefinitionType.FUNCTION);
@@ -96,6 +98,7 @@ export class FunctionDefinition extends Definition {
         c.deprecationMessage = this.deprecationMessage;
         c.astNode = this.astNode;
         c.autocompleteSortPrefix = this.autocompleteSortPrefix;
+        c.specialBehaviorKey = this.specialBehaviorKey;
         return c;
     }
 
@@ -131,6 +134,10 @@ export class FunctionDefinition extends Definition {
     }
     withAutocompleteSortPrefix(prefix?: string): this {
         this.autocompleteSortPrefix = prefix;
+        return this;
+    }
+    withSpecialBehaviorKey(key: string): this {
+        this.specialBehaviorKey = key;
         return this;
     }
     withFlags(flags: FunctionDefinitionFlags): this {
