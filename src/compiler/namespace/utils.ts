@@ -24,6 +24,9 @@ export function getNamespaceMemberType(namespace: NamespaceDefinition, member: s
         else if (def?.isNamespaceDefinition()) {
             return Type.namespace(def);
         }
+        else if (def?.isNamespaceVariableDefinition()) {
+            return def.type;
+        }
         else if (def?.isValueDefinition()) {
             return def.returnType;
         }

@@ -765,7 +765,7 @@ export class CodeCompiler {
         expression: AccessExpression | BracketedAccessExpression, 
         mode: "member" | "property", 
         context: ExpressionContext
-    ): [CodeValue, CodeBlock[]] {
+    ): [CodeValue, CodeBlock[], setOperationRequired?: boolean] {
         let code: CodeBlock[] = [];
         if (mode == "member" && accessor instanceof TangibleValue) {
             // multivalue indexing
@@ -807,7 +807,7 @@ export class CodeCompiler {
                 return [new FunctionValue(definition, accessee instanceof TangibleValue ? accessee : undefined, expression), code];
             }
             else if (definition instanceof NamespaceDefinition) {
-                return [new NamespaceValue(definition,expression), code];
+                return [new NamespaceValue(definition,expression), code, false];
             }
             else if (definition instanceof NamespaceVariableDefinition) {
                 if (definition.parent instanceof NamespaceDefinition) {
@@ -829,15 +829,15 @@ export class CodeCompiler {
 
     /** Assumes the access has already been validated via `validateSingleAccess()` */
     compileSingleAccessSet(
-        accessee: TangibleValue, 
+        accessee: CodeValue, 
         /** Pass in a TangibleValue for member access and a string for property access */
         accessor: TangibleValue | string, 
         value: TangibleValue, 
         mode: "member" | "property",
-        context: ExpressionContext
+        exprContext: ExpressionContext,
     ): CodeBlock[] {
         let accesseeType = accessee.getType(this.env.types);
-        if (mode == "member" && accessor instanceof TangibleValue) {
+        if (mode == "member" && accessor instanceof TangibleValue && accessee instanceof TangibleValue) {
             if (accesseeType.matches(Type.list)) {
                 return [new ActionBlock(DFCodeblockName.SET_VARIABLE,{
                     action: "SetListValue",
@@ -852,7 +852,17 @@ export class CodeCompiler {
         } else if (mode == "property" && typeof accessor == "string") {
             let definition = accesseeType.getPropertyDefinition(accessor, this.env.types);
             if (definition instanceof PropertyDefinition) {
-                return definition.compileSet(value, this.getEvaluationContext(context.perSelectedMode), accessee)
+                return definition.compileSet(value, this.getEvaluationContext(exprContext.perSelectedMode), accessee)
+            }
+            else if (definition instanceof NamespaceVariableDefinition) {
+                let namespace = definition.parent!;
+                return [new ActionBlock(DFCodeblockName.SET_VARIABLE,{
+                    action: "=",
+                    args: [
+                        new VariableValue(namespace.getPrefix()+definition.identifier,VariableScope.GLOBAL),
+                        value
+                    ]
+                })];
             }
         }
         return [];
@@ -1512,15 +1522,6 @@ export class CodeCompiler {
 
                 // compile path
                 const walkPath = (currentAccessee: CodeValue, pathIndex: number) => {
-                    if (!(currentAccessee instanceof TangibleValue)) {
-                        this.reportError(
-                            path[pathIndex]?.expr.accessee ?? currentAccessee.astNode ?? assigneeExpr,
-                            `This value cannot be assigned to`,
-                            currentAccessee
-                        );
-                        return;
-                    }
-
                     let accessor = path[pathIndex]?.accessor;
                     if (path.length != 0 && !this.validateSingleAccess(currentAccessee, accessor, path[pathIndex].expr, "member")) 
                         return [];
@@ -1528,8 +1529,8 @@ export class CodeCompiler {
 
                     // recursively generate accessor code
                     if (pathIndex < path.length-1) {
-                        let [child, getterCode] = this.compileSingleAccessGet(currentAccessee,accessor,path[pathIndex].expr,path[pathIndex].accessMode,exprContext)
-                        if (!(child instanceof TangibleValue)) {
+                        let [child, getterCode, setOperationRequired] = this.compileSingleAccessGet(currentAccessee,accessor,path[pathIndex].expr,path[pathIndex].accessMode,exprContext)
+                        if (child instanceof MissingValue) {
                             this.reportError(
                                 path[pathIndex]?.expr.accessee ?? child.astNode ?? assigneeExpr,
                                 `This value cannot be assigned to`,
@@ -1543,7 +1544,18 @@ export class CodeCompiler {
                         
                         code.push(...getterCode);
                         walkPath(child, pathIndex+1);
-                        code.push(...this.compileSingleAccessSet(currentAccessee,accessor,child,path[pathIndex].accessMode,exprContext))
+                        // TODO(namespaces): this HAS to have ramifications
+                        if (setOperationRequired) {
+                            if (child instanceof TangibleValue) {
+                                code.push(...this.compileSingleAccessSet(currentAccessee,accessor,child,path[pathIndex].accessMode,exprContext));
+                            } else {
+                                this.reportError(
+                                    path[pathIndex]?.expr.accessee ?? child.astNode ?? assigneeExpr,
+                                    `[INTERNAL COMPILER ERROR] Tried to perform set operation on non-tangible value ${child.constructor.name} (tc type:${child.getType(this.env.types)})`
+                                )
+                                return;
+                            }
+                        }
                     } 
                     // base case: actually modify the value
                     else {
@@ -1560,12 +1572,20 @@ export class CodeCompiler {
                         if (s.operator.type != TokenType.EQUALS) {
                             let incrementBase: TangibleValue;
                             if (path.length == 0) {
+                                if (!(currentAccessee instanceof TangibleValue)) {
+                                    this.reportError(
+                                        currentAccessee.astNode ?? assigneeExpr,
+                                        `This value cannot be assigned to`,
+                                        currentAccessee,
+                                    )
+                                    return;
+                                }
                                 incrementBase = currentAccessee;
                             } else {
                                 let [child, getterCode] = this.compileSingleAccessGet(currentAccessee,accessor,path[pathIndex].expr,path[pathIndex].accessMode,exprContext)
                                 if (!(child instanceof TangibleValue)) {
                                     this.reportError(
-                                        path[pathIndex]?.expr.accessee ?? child.astNode ?? assigneeExpr,
+                                        assigneeExpr,
                                         `This value cannot be assigned to`,
                                         child
                                     );
@@ -1582,6 +1602,22 @@ export class CodeCompiler {
                             if (!(newValue instanceof TangibleValue)) return;
                             val = newValue;
                             code.push(...newCode);
+                        }
+
+                        // throw errors if this can't actually be assigned to
+                        let invalid = false;
+                        if (currentAccessee instanceof NamespaceValue && typeof accessor == 'string') {
+                            if (!(currentAccessee.namespace.getMember(accessor) instanceof NamespaceVariableDefinition)) {
+                                invalid = true;
+                            }
+                        }
+                        if (invalid) {
+                            this.reportError(
+                                assigneeExpr,
+                                `This value cannot be assigned to`,
+                                currentAccessee,
+                            )
+                            return;
                         }
         
                         // type validation
@@ -1616,6 +1652,14 @@ export class CodeCompiler {
                                         `Game values cannot be assigned to. Use an action instead.`
                                         : `Left-hand side of an assignment statement must be a variable or an access expression`,
                                     currentAccessee
+                                )
+                                return;
+                            }
+                            if (!(currentAccessee instanceof TangibleValue)) {
+                                this.reportError(
+                                    currentAccessee.astNode ?? assigneeExpr,
+                                    `This value cannot be assigned to`,
+                                    currentAccessee,
                                 )
                                 return;
                             }
