@@ -31,6 +31,7 @@ import { ValueDefinition } from "./definition/value.ts";
 import { PropertyDefinition } from "./definition/property.ts";
 import { NamespaceDefinition } from "./definition/namespace.ts";
 import { NamespaceVariableDefinition } from "./definition/namespaceVariable.ts";
+import { Definition } from "./definition/base.ts";
 
 export type EventType = DFCodeblockName.PLAYER_EVENT | DFCodeblockName.ENTITY_EVENT | DFCodeblockName.GAME_EVENT;
 export type UserMethodType = DFCodeblockName.FUNCTION | DFCodeblockName.PROCESS; 
@@ -198,8 +199,9 @@ export class CodeCompiler {
     }
 
     /** Returns an array of statements which need to be compiled */
-    processLineDeclarations(statements: Statement[]): [lineEntry: CodeLineEntry, statement: Statement][] {
+    processLineDeclarations(statements: Statement[]): [lines: [lineEntry: CodeLineEntry, statement: Statement][], namespaceMembers: [def: Definition, defaultValue: Expression][]] {
         let declarationsToCompile: [CodeLineEntry, Statement][] = [];
+        let namespaceMembersToInit: [Definition, Expression][] = [];
 
         // used for throwing errors when having duplicate declarations
         let statementMap: Map<HeaderType, Map<string, Statement[]>> = new Map();
@@ -401,14 +403,20 @@ export class CodeCompiler {
                 continue;
             }
             else if (s instanceof NamespaceStatement && s.chunk instanceof ChunkExpression) {
-                declarationsToCompile.push(...this.processLineDeclarations(s.chunk.statements));
+                let [d, n] = this.processLineDeclarations(s.chunk.statements);
+                declarationsToCompile.push(...d);
+                namespaceMembersToInit.push(...n);
                 continue;
             }
             else if (s instanceof NamespaceVariableStatement) {
-                let relevantNamespace = envFrame.getRelevantNamespace();
-                if (relevantNamespace.isGlobalNamespace()) {
-                    // error will have already been reported by the type processor
-                    continue;
+                if (s.defaultValue) {
+                    let relevantNamespace = envFrame.getRelevantNamespace();
+                    let member = relevantNamespace?.getMember(s.identifier.value);
+                    if (relevantNamespace.isGlobalNamespace() || !member) {
+                        // error will have already been reported by the type processor
+                        continue;
+                    }
+                    namespaceMembersToInit.push([member,s.defaultValue])
                 }
                 continue; // TODO(namespaces): initialize default value if it's present
             }
@@ -435,7 +443,7 @@ export class CodeCompiler {
             } 
         }
 
-        return declarationsToCompile;
+        return [declarationsToCompile, namespaceMembersToInit];
     }
 
     compileArgsList(argsList: ListExpression, context: ExpressionContext, compileNamedArgs: boolean = true): [args: CodeValue[], namedArgs: Map<AtomicExpression, [CodeValue, Expression]>, argCode: CodeBlock[]] {
@@ -2018,7 +2026,38 @@ export class CodeCompiler {
     }
 
     compile({outputFormat, splitToLength = -1}: {outputFormat: "GZIP" | "DFONLINE", splitToLength?: number}) {
-        let declarationsToCompile = this.processLineDeclarations(this.ast);
+        let [declarationsToCompile, namespaceMembersToInit] = this.processLineDeclarations(this.ast);
+
+        let namespaceInitCode: CodeBlock[] = [];
+        for (const [member, valueExpr] of namespaceMembersToInit) {
+            if (member instanceof NamespaceVariableDefinition) {
+                if (!member.parent) continue;
+                let [val, code] = this.compileExpression(valueExpr,{});
+
+                if (!(val instanceof TangibleValue)) {
+                    this.reportError(valueExpr,`${val.constructor.name} cannot be assigned to variables`,val);
+                    continue;
+                }
+                if (!val.isCompileTimeConstant()) {
+                    this.reportError(valueExpr,"Default value of namespace variable must be a compile-time constant",val)
+                }
+                let valType = val.getType(this.env.types);
+                if (!(valType.isAssignableTo(member.type))) {
+                    this.reportError(valueExpr,`Type '${valType}' is not assignable to type '${member.type}'`,val);
+                    continue;
+                }
+
+
+                namespaceInitCode.push(...code, new ActionBlock(DFCodeblockName.SET_VARIABLE,{
+                    action: "=",
+                    args: [
+                        new VariableValue(member.parent.getPrefix()+member.identifier,VariableScope.GLOBAL),
+                        val
+                    ]
+                }))
+            }
+        }
+        this.getLineEntry(DFCodeblockName.GAME_EVENT,"PlotStartup").code.push(namespaceInitCode);
 
         for (const [lineEntry, declaration] of declarationsToCompile) {
             this.tempVarProvider.resetCount();
