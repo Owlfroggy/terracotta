@@ -1,6 +1,6 @@
 import { DFCodeblockName } from "../../df/constants.ts";
 import { FunctionDefinition } from "../definition/function.ts";
-import { generateActionHook } from "./builtins.ts";
+import { BUILTIN_NAMESPACE_DEFAULT_STATES, generateActionHook } from "./builtins.ts";
 import { CSND_CONSTRUCTOR, LITEM_CONSTRUCTOR } from "./constructors.ts";
 
 export const GLOBAL_SCOPE_INJECTIONS: {[name: string]: FunctionDefinition} = {

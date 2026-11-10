@@ -816,6 +816,16 @@ export class TypeProcessor {
     evaluationStage(frame: EnvironmentFrame = this.globalFrame) {
         this.expressionTypeCache.clear();
 
+        // if this is the global frame, auto-import builtin namespaces
+        if (frame == this.globalFrame) {
+            // TODO: change how this is done?
+            for (const ident of Object.keys(BUILTIN_NAMESPACE_DEFAULT_STATES)) {
+                let member = this.globalNamespace.getMember(ident);
+                if (!member) throw new Error(`Attempted to auto import non-existant namespace '${ident}'`);
+                frame.imports.set(ident,member);
+            }
+        }
+
         // resolve all imports before touching variables
         for (const statement of frame.importStatements) {
             let namespaceBeingAccessed = this.globalNamespace;
