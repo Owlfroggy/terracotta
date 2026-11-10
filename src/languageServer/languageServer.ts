@@ -5,10 +5,10 @@ import { CompletionItem, CompletionList, InitializeResult, MessageType, TextDocu
 import { TrackedDocument } from "./trackedDocument.ts";
 import { WorkspaceManager } from "./workspaceManager.ts";
 import { ASTNode } from "../ast/astNode.ts";
-import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, CallOrStartExpression, Expression, GroupExpression, ListExpression, MultiTypeAssignmentExpression, ParameterExpression, SelectionExpression, TypeAssignmentExpression, TypeExpression, VariableExpression } from "../ast/expression.ts";
+import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, CallOrStartExpression, Expression, GroupExpression, ListExpression, MissingExpression, MultiTypeAssignmentExpression, NamespacePathExpression, ParameterExpression, SelectionExpression, TypeAssignmentExpression, TypeExpression, VariableExpression } from "../ast/expression.ts";
 import { DictTypeData, FuncTypeData, NamespaceTypeData, Type } from "../typeProcessor/type.ts";
 import { EnvironmentFrame, isVariableEntry, TypeProcessor, VariableEntry, VariableId, VariableScope } from "../typeProcessor/typeProcessor.ts";
-import { AssignmentStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement } from "../ast/statement.ts";
+import { AssignmentStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, ImportStatement, NamespaceStatement, RepeatStatement } from "../ast/statement.ts";
 import { HeaderType, tcEventToDf } from "../compiler/codeCompiler.ts";
 import { StringExtraData, Token, TokenType } from "../ast/token.ts";
 import { getActionDocumentation, getDFParamString, getEventDocumentation, getValueDocumentation, visualizeNodeAncestors } from "./utils.ts";
@@ -935,6 +935,66 @@ export class LanguageServer {
                     items.push(item);
                 }
 
+                includeGenerics = false;
+            }
+            // import/namespace statement path
+            else if (
+                (node.keyInParent == "path" && (node.parent instanceof ImportStatement || node instanceof NamespaceStatement))
+                || ((node instanceof ImportStatement || node instanceof NamespaceStatement) && index >= node.keyword.endPos && index <= node.path.startPos)
+                || (node instanceof Token && node.parent instanceof NamespacePathExpression && (node.parent.parent instanceof ImportStatement || node.parent.parent instanceof NamespaceStatement))
+            ) {
+                let statement = (
+                    (node instanceof Token) ? node.parent?.parent
+                    : (node instanceof NamespacePathExpression) ? node.parent
+                    : node
+                ) as ImportStatement | NamespaceStatement;
+
+                let relevantNamespace: NamespaceDefinition | null = doc.workspace.typeProcessor.globalNamespace;
+                // if this is a namespace statement, make sure to start at the right place
+                if (statement instanceof NamespaceStatement) {
+                    let frame = doc.workspace.typeProcessor.getNodeFrame(statement);
+                    relevantNamespace = frame.getRelevantNamespace();
+                }
+
+                
+                let token: Token | undefined;
+                if (node instanceof Token) {
+                    let pathNode = node.parent as NamespacePathExpression;
+                    for (token of pathNode.tokens) {
+                        if (node instanceof Token && node == token) break;
+                        if (token.type == TokenType.DOT) continue;
+                        let m = relevantNamespace!.getMember(token.value);
+                        if (m && m instanceof NamespaceDefinition) {
+                            relevantNamespace = m;
+                        } else {
+                            relevantNamespace = null;
+                            break;
+                        }
+                    }
+                }
+                if (relevantNamespace != null) {
+                    for (const [ident, def] of relevantNamespace.iterateMembers()) {
+                        if (token && ident == token.value) continue;
+                        // only include namespaces in namespace statement
+                        if (statement instanceof NamespaceStatement && !(def instanceof NamespaceDefinition)) {
+                            continue;
+                        }
+                        let item = generateDefinitionCompletion(ident, def);
+                        
+
+                        if (ident in BUILTIN_NAMESPACE_DEFAULT_STATES) {
+                            item.sortText = "z" + (item.sortText ?? item.label);
+                        }
+                        items.push(item);
+                    }
+                }
+                includeGenerics = false;
+            }
+            // hide generics in import statement's alias identifier
+            else if (
+                (node instanceof ImportStatement && node.asKeyword && index >= node.asKeyword.endPos)
+                || (node.keyInParent == "asIdentifier" && node.parent instanceof ImportStatement)
+            ) {
                 includeGenerics = false;
             }
             // variable names when a scope is provided
