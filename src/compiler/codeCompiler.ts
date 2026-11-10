@@ -773,7 +773,7 @@ export class CodeCompiler {
         expression: AccessExpression | BracketedAccessExpression, 
         mode: "member" | "property", 
         context: ExpressionContext
-    ): [CodeValue, CodeBlock[], setOperationRequired?: boolean] {
+    ): [CodeValue, CodeBlock[], skipReSetOperation?: boolean] {
         let code: CodeBlock[] = [];
         if (mode == "member" && accessor instanceof TangibleValue) {
             // multivalue indexing
@@ -815,7 +815,7 @@ export class CodeCompiler {
                 return [new FunctionValue(definition, accessee instanceof TangibleValue ? accessee : undefined, expression), code];
             }
             else if (definition instanceof NamespaceDefinition) {
-                return [new NamespaceValue(definition,expression), code, false];
+                return [new NamespaceValue(definition,expression), code, true];
             }
             else if (definition instanceof NamespaceVariableDefinition) {
                 if (definition.parent instanceof NamespaceDefinition) {
@@ -1537,7 +1537,7 @@ export class CodeCompiler {
 
                     // recursively generate accessor code
                     if (pathIndex < path.length-1) {
-                        let [child, getterCode, setOperationRequired] = this.compileSingleAccessGet(currentAccessee,accessor,path[pathIndex].expr,path[pathIndex].accessMode,exprContext)
+                        let [child, getterCode, skipReSetOperation] = this.compileSingleAccessGet(currentAccessee,accessor,path[pathIndex].expr,path[pathIndex].accessMode,exprContext)
                         if (child instanceof MissingValue) {
                             this.reportError(
                                 path[pathIndex]?.expr.accessee ?? child.astNode ?? assigneeExpr,
@@ -1553,7 +1553,7 @@ export class CodeCompiler {
                         code.push(...getterCode);
                         walkPath(child, pathIndex+1);
                         // TODO(namespaces): this HAS to have ramifications
-                        if (setOperationRequired) {
+                        if (!skipReSetOperation) {
                             if (child instanceof TangibleValue) {
                                 code.push(...this.compileSingleAccessSet(currentAccessee,accessor,child,path[pathIndex].accessMode,exprContext));
                             } else {
