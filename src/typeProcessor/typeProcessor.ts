@@ -1,6 +1,6 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
 import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, GroupExpression, ListExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
-import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement, NamespaceVariableStatement } from "../ast/statement.ts";
+import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { ErrorType, TCError, TCNodeError } from "../error/error.ts";
 import { Operations } from "../compiler/operations.ts";
@@ -21,6 +21,8 @@ import { ValueDefinition } from "../compiler/definition/value.ts";
 import { VariableValue } from "../compiler/codeValue.ts";
 import { NamespaceVariableDefinition } from "../compiler/definition/namespaceVariable.ts";
 import { slog } from "../languageServer/logging.ts";
+import { SegmentPCode } from "../pcode/pcode.ts";
+import { stat } from "@std/fs/unstable-stat";
 
 export enum VariableScope {
     SAVED,
@@ -67,6 +69,8 @@ export class EnvironmentFrame {
     // public knownTypes: Map<VariableId, Type[]> = new Map();
     // public unsolvedTypes: Map<VariableId, {requirements: Requirement[], expression: Expression}> = new Map();
     variables: Map<string, Map<VariableScope, VariableEntry[]>> = new Map();
+    imports: Map<string, Definition> = new Map();
+    importStatements: ImportStatement[] = [];
 
     children: Map<RootNode | ChunkExpression, EnvironmentFrame> = new Map();
 
@@ -371,9 +375,14 @@ export class TypeProcessor {
 
         let lastNamespace: NamespaceDefinition | null = null;
         while (frame != null) {
+            if (frame.imports && frame.imports.has(value)) {
+                return frame.imports.get(value)!;
+            }
             if (frame.namespace) {
                 let member = frame.namespace.getMember(value);
-                if (member) return member;
+                // global namespace members need to be imported before they can be used
+                if (member && !(member instanceof NamespaceDefinition && frame.namespace.isGlobalNamespace())) 
+                    return member;
 
                 // if we skipped some namespaces since multiple segments were
                 // traveresed in a single frame (e.g. with namespace dingus.dongus {...}),
@@ -762,6 +771,11 @@ export class TypeProcessor {
                     )
                 )
             }
+            // import statements
+            else if (statement instanceof ImportStatement) {
+                defaultFrame.importStatements.push(statement)
+                continue;
+            }
             //=- stuff below here is for entering child frames -=\\
             else {
                 for (let c of statement.children) { 
@@ -801,6 +815,43 @@ export class TypeProcessor {
 
     evaluationStage(frame: EnvironmentFrame = this.globalFrame) {
         this.expressionTypeCache.clear();
+
+        // resolve all imports before touching variables
+        for (const statement of frame.importStatements) {
+            let namespaceBeingAccessed = this.globalNamespace;
+            let member: Definition | undefined;
+            if (statement.path.length == 0) continue;
+            for (let i = 0; i < statement.path.length; i++) {
+                let segment = statement.path[i];
+                member = namespaceBeingAccessed.getMember(segment.value);
+                if (!member) {
+                    this.reportError(segment,
+                        namespaceBeingAccessed.isGlobalNamespace() ? `Namespace '${segment.value}' does not exist`
+                        : `Member '${segment.value}' does not exist in namespace '${namespaceBeingAccessed.getPath()}'`
+                    )
+                    break;
+                };
+
+                if (member instanceof NamespaceDefinition) {
+                    namespaceBeingAccessed = member;
+                }
+                // if this is not a namespace but theres more in the path after it, error
+                else if (i != statement.path.length-1) {
+                    this.reportError(statement.path[i+1],`'${namespaceBeingAccessed.getPath()}.${segment.value}' is not a namespace, so its members cannot be imported.`)
+                    member = undefined;
+                    break;
+                }
+            }
+            if (member) {
+                // TODO(namespaces): rework this to fold it into the main variable thingy
+                let ident = statement.asIdentifier?.value ?? statement.path[statement.path.length-1].value;
+                if (frame.imports.has(ident)) {
+                    this.reportError(statement,`Something has already been imported under the name '${ident}'`);
+                } else {
+                    frame.imports.set(ident,member);
+                }
+            }
+        }
 
         let newSolves = -1;
         let hitWall = false;

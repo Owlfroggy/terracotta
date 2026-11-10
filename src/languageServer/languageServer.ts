@@ -1231,10 +1231,17 @@ export class LanguageServer {
                 let frame: EnvironmentFrame | null = envFrame;
                 let lastNamespace: NamespaceDefinition | null = null;
                 while (frame != null) {
+                    for (const [ident, def] of frame.imports) {
+                        items.push(generateDefinitionCompletion(ident, def));
+                    }
+
                     // TODO(namespaces): handle name conflicts more gracefully
                     // TODO(namespaces): handle processes correctly (remember that global namespace needs to be treated different from custom namespaces)
                     if (frame.namespace) {
                         for (const [name, def] of frame.namespace.iterateMembers()) {
+                            // namespaces parented to the global namespace need to be imported before they can be used
+                            if (def instanceof NamespaceDefinition && frame.namespace.isGlobalNamespace())
+                                continue;
                             items.push(generateDefinitionCompletion(name, def))
                         }
 

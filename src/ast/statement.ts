@@ -205,5 +205,7 @@ export class ImportStatement extends Statement {
     constructor(
         public keyword: Token,
         public path: Token[],
-    ) {super(keyword.startPos, path.length > 0 ? path[path.length-1].endPos : keyword.endPos);}
+        public asKeyword: Token | null,
+        public asIdentifier: Token | null
+    ) {super(keyword.startPos, asIdentifier?.endPos ?? asKeyword?.endPos ?? (path.length > 0 ? path[path.length-1].endPos : keyword.endPos));}
 }

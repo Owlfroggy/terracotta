@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement } from "../ast/statement.ts";
+import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { isVariableEntry, TypeProcessor, VariableScope } from "../typeProcessor/typeProcessor.ts";
 import { getOrCreateDictLayer, getOrCreateMapLayer, ps, tcParseNumber, toNameCase, upperFirst } from "../util/utils.ts";
@@ -400,6 +400,10 @@ export class CodeCompiler {
                 continue;
             }
             else if (s instanceof ExpressionStatement && s.expression instanceof VariableExpression) {
+                continue;
+            }
+            else if (s instanceof ImportStatement) {
+                // import statements only do work in the type processor
                 continue;
             }
             else if (s instanceof NamespaceStatement && s.chunk instanceof ChunkExpression) {
