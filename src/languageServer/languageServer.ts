@@ -1229,6 +1229,7 @@ export class LanguageServer {
 
                 // namespace members
                 let frame: EnvironmentFrame | null = envFrame;
+                let lastNamespace: NamespaceDefinition | null = null;
                 while (frame != null) {
                     // TODO(namespaces): handle name conflicts more gracefully
                     // TODO(namespaces): handle processes correctly (remember that global namespace needs to be treated different from custom namespaces)
@@ -1236,7 +1237,25 @@ export class LanguageServer {
                         for (const [name, def] of frame.namespace.iterateMembers()) {
                             items.push(generateDefinitionCompletion(name, def))
                         }
+
+                        // if we skipped some namespaces since multiple segments were
+                        // traveresed in a single frame (e.g. with namespace dingus.dongus {...}),
+                        // take into account the namespaces that were skipped
+                        if (lastNamespace) {
+                            let namespaceToCheck: NamespaceDefinition | null = lastNamespace.parent;
+                            while (namespaceToCheck && namespaceToCheck != frame.namespace) {
+                                for (const [name, def] of namespaceToCheck.iterateMembers()) {
+                                    items.push(generateDefinitionCompletion(name, def))
+                                }
+                                namespaceToCheck = namespaceToCheck.parent;
+                            }
+                        }
+
+                        // typescript poopies in its panties if this cast isnt here which makes no sense
+                        // cuz frame.namespace is already of type NamespaceDefinition but whatever it works
+                        lastNamespace = frame.namespace as NamespaceDefinition;
                     }
+                    
                     frame = frame.parent;
                 }
 

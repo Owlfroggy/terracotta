@@ -20,6 +20,7 @@ import { NamespaceDefinition } from "../compiler/definition/namespace.ts";
 import { ValueDefinition } from "../compiler/definition/value.ts";
 import { VariableValue } from "../compiler/codeValue.ts";
 import { NamespaceVariableDefinition } from "../compiler/definition/namespaceVariable.ts";
+import { slog } from "../languageServer/logging.ts";
 
 export enum VariableScope {
     SAVED,
@@ -368,10 +369,25 @@ export class TypeProcessor {
         if (varEntry != undefined) return varEntry;
 
 
+        let lastNamespace: NamespaceDefinition | null = null;
         while (frame != null) {
             if (frame.namespace) {
                 let member = frame.namespace.getMember(value);
                 if (member) return member;
+
+                // if we skipped some namespaces since multiple segments were
+                // traveresed in a single frame (e.g. with namespace dingus.dongus {...}),
+                // take into account the namespaces that were skipped
+                if (lastNamespace) {
+                    let namespaceToCheck: NamespaceDefinition | null = lastNamespace.parent;
+                    while (namespaceToCheck && namespaceToCheck != frame.namespace) {
+                        let member = namespaceToCheck.getMember(value);
+                        if (member) return member;
+                        namespaceToCheck = namespaceToCheck.parent;
+                    }
+                }
+
+                lastNamespace = frame.namespace;
             }
             frame = frame.parent;
         }
