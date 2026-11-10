@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression } from "../ast/expression.ts";
+import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression, NamespacePathExpression } from "../ast/expression.ts";
 import { EventStatement, ExpressionStatement, RepeatStatement, ReturnStatement, SingleKeywordStatement, Statement, FunctionStatement, IfStatement, WhileStatement, ForStatement, DoStatement, AssignmentStatement, PerSelectedStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
 import { Token, TokenType, BindingPower } from "../ast/token.ts";
 import { ErrorPositionMode, ErrorType, TCError, TCNodeError } from "../error/error.ts";
@@ -738,7 +738,7 @@ export class Parser {
         return new DeclareStatement(keyword, subStatement);
     }
 
-    parseNamespacePath = (validClosers: TokenType[]): Token[] => {
+    parseNamespacePathExpression = (validClosers: TokenType[]): NamespacePathExpression | MissingExpression => {
         let path: Token[] = [];
 
         while (true) { //evil
@@ -748,7 +748,7 @@ export class Parser {
             path.push(currentSegment);
             let [nextToken, nextTokenValid] = this.expect([TokenType.DOT,...validClosers],false);
             if (nextToken.type == TokenType.DOT) {
-                this.consume();
+                path.push(this.consume());
                 // require there to be another identifier after the dot
                 let [_, found] = this.expect(TokenType.IDENTIFIER,false,true);
                 if (!found) break;
@@ -756,7 +756,12 @@ export class Parser {
                 break;
             }
         }
-        return path;
+
+        if (path.length == 0) {
+            return new MissingExpression(this.currentToken().startPos);
+        } else {
+            return new NamespacePathExpression(path)
+        }
     }
 
     parseNamespaceVariableStatement = (): NamespaceVariableStatement | null => {
@@ -778,7 +783,7 @@ export class Parser {
 
     parseNamespaceStatement = (): NamespaceStatement => {
         let keyword = this.consume();
-        let path: Token[] = this.parseNamespacePath([TokenType.OPEN_CURLY]);
+        let path = this.parseNamespacePathExpression([TokenType.OPEN_CURLY]);
 
         let [_, openCurlyFound] = this.expect(TokenType.OPEN_CURLY, false);
         let chunk = openCurlyFound ? this.parseChunkExpression(TokenType.OPEN_CURLY, TokenType.CLOSE_CURLY,this.namespaceExtraStatementProcessors)! : new MissingExpression(this.currentToken().startPos);
@@ -788,8 +793,7 @@ export class Parser {
     parseImportStatement = (): ImportStatement | null => {
         let keyword = this.consume();
         let [_, identFound] = this.expect(TokenType.IDENTIFIER,false,true);
-        if (!identFound) return null;
-        let path: Token[] = this.parseNamespacePath([TokenType.AS, TokenType.SEMICOLON]);
+        let path = this.parseNamespacePathExpression([TokenType.AS, TokenType.SEMICOLON]);
 
         let asKeyword: Token | null = null;
         let asIdentifier: Token | null = null;

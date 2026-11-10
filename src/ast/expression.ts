@@ -230,6 +230,49 @@ export class ChunkExpression extends Expression {
     ) {super(opener.startPos, closer.endPos);}
 }
 
+export class NamespacePathExpression extends Expression {
+    public hasTrailingDot: boolean;
+    constructor(
+        public tokens: Token[],
+    ) {
+        if (tokens.length == 0) {
+            throw new Error("Tried to create empty NamespacePathExpression")
+        }
+        if (tokens[0].type != TokenType.IDENTIFIER) {
+            throw new Error("NamespacePathExpression must start with an identifier")
+        }
+
+        let lastToken = tokens[tokens.length-1];
+        super(tokens[0].startPos,lastToken.endPos);
+        this.hasTrailingDot = lastToken.type == TokenType.DOT;
+    }
+
+    /** 
+     * given a token in this expression's token array, returns what segment of the path that token belongs to 
+     * 
+     * note that in an expression like `dingus.dongus`, `.` will belong to dongus's segment (index 1)
+     * 
+     * returns -1; if the token is foreign to this expression
+     * */
+    public getSegmentIndexFromToken(token: Token) {
+        let index = 0;
+        for (const t of this.tokens) {
+            if (t.type == TokenType.DOT) {
+                index++;
+            }
+            if (t == token) return index;
+        }
+        return -1;
+    }
+
+    public *segments() {
+        for (const t of this.tokens) {
+            if (t.type == TokenType.DOT) continue;
+            yield t;
+        }
+    }
+}
+
 /**
  * This expression is used as a placeholder when an expression that was expected to be in a place wasn't there.
  * This will never appear in an error-free AST.

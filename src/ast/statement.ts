@@ -2,7 +2,7 @@ import { HeaderType } from "../compiler/codeCompiler.ts";
 import { DFCodeblockName } from "../df/constants.ts";
 import { ASTNode } from "./astNode.ts";
 import { CommentHolder } from "./documenter.ts";
-import { ChunkExpression, Expression, GroupExpression, ListExpression, MissingExpression, MultiTypeAssignmentExpression, ParameterExpression, TypeAssignmentExpression, TypeExpression, VariableExpression } from "./expression.ts";
+import { ChunkExpression, Expression, GroupExpression, ListExpression, MissingExpression, MultiTypeAssignmentExpression, NamespacePathExpression, ParameterExpression, TypeAssignmentExpression, TypeExpression, VariableExpression } from "./expression.ts";
 import { Token, TokenType } from "./token.ts";
 
 export class Statement extends ASTNode implements CommentHolder {
@@ -184,7 +184,7 @@ export class ReturnStatement extends Statement {
 export class NamespaceStatement extends Statement {
     constructor(
         public keyword: Token,
-        public path: Token[],
+        public path: NamespacePathExpression | MissingExpression,
         public chunk: ChunkExpression | MissingExpression,
     ) {super(keyword.startPos, chunk.endPos)}
 }
@@ -204,8 +204,8 @@ export class NamespaceVariableStatement extends Statement {
 export class ImportStatement extends Statement {
     constructor(
         public keyword: Token,
-        public path: Token[],
+        public path: NamespacePathExpression | MissingExpression,
         public asKeyword: Token | null,
         public asIdentifier: Token | null
-    ) {super(keyword.startPos, asIdentifier?.endPos ?? asKeyword?.endPos ?? (path.length > 0 ? path[path.length-1].endPos : keyword.endPos));}
+    ) {super(keyword.startPos, asIdentifier?.endPos ?? asKeyword?.endPos ?? path.endPos);}
 }

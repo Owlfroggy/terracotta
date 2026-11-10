@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, GroupExpression, ListExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
+import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, GroupExpression, ListExpression, NamespacePathExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
 import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { ErrorType, TCError, TCNodeError } from "../error/error.ts";
@@ -795,9 +795,9 @@ export class TypeProcessor {
                         }
 
                         // handle namespace statements
-                        if (statement instanceof NamespaceStatement) {
+                        if (statement instanceof NamespaceStatement && statement.path instanceof NamespacePathExpression) {
                             let path = defaultFrame.getRelevantNamespace().getPath();
-                            for (const segment of statement.path) {
+                            for (const segment of statement.path.segments()) {
                                 path.push(segment.value);
                             }
                             subFrame.namespace = this.getOrCreateNamespace(path);
@@ -830,9 +830,14 @@ export class TypeProcessor {
         for (const statement of frame.importStatements) {
             let namespaceBeingAccessed = this.globalNamespace;
             let member: Definition | undefined;
-            if (statement.path.length == 0) continue;
-            for (let i = 0; i < statement.path.length; i++) {
-                let segment = statement.path[i];
+            if (!(statement.path instanceof NamespacePathExpression)) {
+                this.reportError(statement,"Expected namespace path following import keyword");
+                continue;
+            }
+            let path = [...statement.path.segments()]
+            if (path.length == 0) continue;
+            for (let i = 0; i < path.length; i++) {
+                let segment = path[i];
                 member = namespaceBeingAccessed.getMember(segment.value);
                 if (!member) {
                     this.reportError(segment,
@@ -846,15 +851,15 @@ export class TypeProcessor {
                     namespaceBeingAccessed = member;
                 }
                 // if this is not a namespace but theres more in the path after it, error
-                else if (i != statement.path.length-1) {
-                    this.reportError(statement.path[i+1],`'${namespaceBeingAccessed.getPath()}.${segment.value}' is not a namespace, so its members cannot be imported.`)
+                else if (i != path.length-1) {
+                    this.reportError(path[i+1],`'${namespaceBeingAccessed.getPath()}.${segment.value}' is not a namespace, so its members cannot be imported.`)
                     member = undefined;
                     break;
                 }
             }
             if (member) {
                 // TODO(namespaces): rework this to fold it into the main variable thingy
-                let ident = statement.asIdentifier?.value ?? statement.path[statement.path.length-1].value;
+                let ident = statement.asIdentifier?.value ?? path[path.length-1].value;
                 if (frame.imports.has(ident)) {
                     this.reportError(statement,`Something has already been imported under the name '${ident}'`);
                 } else {
