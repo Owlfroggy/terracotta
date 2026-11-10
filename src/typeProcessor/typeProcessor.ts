@@ -842,7 +842,7 @@ export class TypeProcessor {
                 if (!member) {
                     this.reportError(segment,
                         namespaceBeingAccessed.isGlobalNamespace() ? `Namespace '${segment.value}' does not exist`
-                        : `Member '${segment.value}' does not exist in namespace '${namespaceBeingAccessed.getPath()}'`
+                        : `Member '${segment.value}' does not exist in namespace '${namespaceBeingAccessed.getStringifiedPath()}'`
                     )
                     break;
                 };
@@ -852,7 +852,7 @@ export class TypeProcessor {
                 }
                 // if this is not a namespace but theres more in the path after it, error
                 else if (i != path.length-1) {
-                    this.reportError(path[i+1],`'${namespaceBeingAccessed.getPath()}.${segment.value}' is not a namespace, so its members cannot be imported.`)
+                    this.reportError(path[i+1],`'${namespaceBeingAccessed.getStringifiedPath()}.${segment.value}' is not a namespace, so its members cannot be imported.`)
                     member = undefined;
                     break;
                 }
