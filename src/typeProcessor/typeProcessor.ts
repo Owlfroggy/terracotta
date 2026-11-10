@@ -882,6 +882,9 @@ export class TypeProcessor {
                     else if (resolved instanceof FunctionDefinition) {
                         return Type.func(resolved);
                     }
+                    else if (resolved instanceof NamespaceVariableDefinition) {
+                        return resolved.type;
+                    }
                     else if (isVariableEntry(resolved) && resolved.type != null) {
                         return resolved.type;
                     }
