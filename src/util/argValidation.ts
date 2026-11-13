@@ -124,7 +124,7 @@ export function validateArguments(args: CodeValue[], callNode: CallExpression | 
             if (argValue instanceof MissingValue) {
                 // dont error for missing values
             }
-            else if (!(argValue instanceof TangibleValue)) {
+            else if (!(argValue.isTangible())) {
                 errors.push([argExpressions[argIndex],`${argValue.constructor.name} cannot be passed to functions`]);
             }
             else if (param.type.matches(Type.var) && !((argValue instanceof VariableValue && !argValue.isTempVar) || argValue instanceof BucketVariableValue)) {

@@ -14,7 +14,7 @@ export function COMPILE_CALL_FUNCTION(this: FunctionDefinition, args: CodeValue[
     // TODO: handle user-defined methods
     validateArguments(args, callNode, this.signatures, ctx);
 
-    let finalArgs = args.filter(arg => arg instanceof TangibleValue)
+    let finalArgs = args.filter(arg => arg.isTangible())
     let [returnValue] = handleSingleBlockReturnVars(this, ctx, extraInfo ?? {}, callNode, finalArgs);
 
     let name = this.name;
@@ -40,7 +40,7 @@ export function COMPILE_START_PROCESS(this: FunctionDefinition, args: CodeValue[
 
     code.push(new ActionBlock(DFCodeblockName.START_PROCESS,{
         action: name,
-        args: args.filter(arg => arg instanceof TangibleValue),
+        args: args.filter(arg => arg.isTangible()),
         tags,
     }));
     return [new EmptyValue(), code];

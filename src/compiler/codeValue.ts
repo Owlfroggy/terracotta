@@ -10,6 +10,28 @@ import * as NBT from "nbtify";
 import { FunctionDefinition } from "./definition/function.ts";
 import { NamespaceDefinition } from "./definition/namespace.ts";
 
+//=-----------------------------------------------------------=\\
+//=- magical ts bs that makes tangibility checks nice to use -=\\
+//=-----------------------------------------------------------=\\
+
+
+export interface TangibleValue extends CodeValue {
+    readonly isTangible: AlwaysTangibleFunction
+}
+
+declare const alwaysTangible: unique symbol;
+interface AlwaysTangibleFunction {
+    (this: CodeValue): this is TangibleValue;
+    readonly [alwaysTangible]: true;
+}
+export const ALWAYS_TANGIBLE = function(this: CodeValue): this is TangibleValue {
+    return true;
+} as AlwaysTangibleFunction;
+
+export const NEVER_TANGIBLE = function(this: CodeValue): this is TangibleValue {
+    return false;
+};
+
 //=--------------------=\\
 //=- abstract classes -=\\
 //=--------------------=\\
@@ -26,6 +48,19 @@ export abstract class CodeValue {
         return Type.unknown;
     }
 
+    /** Whether or not this value has a df runtime representation */
+    abstract isTangible(): this is TangibleValue
+
+    templateForm(this: TangibleValue): any
+    templateForm(this: CodeValue): void
+    templateForm() {
+        if (!this.isTangible()) {
+            throw new Error(`Attempted to call templateForm() on a non-tangible value (type: ${this.constructor.name})`)
+        } else {
+            throw new Error(`templateForm() was not implemented for value type '${this.constructor.name}'`)
+        }
+    }
+
     /** 
      * Returns true if this value compiles to a single code item with a known value.
      * 
@@ -37,34 +72,34 @@ export abstract class CodeValue {
     abstract isCompileTimeConstant(): boolean
 }
 
-/**
- * used for stuff like namespaces and their methods,
- * stuff that needs to be evaluated in expressions but
- * has no item representation in df
- */
-export abstract class InternalValue extends CodeValue {
-    constructor(astNode?: ASTNode) { super(astNode); }
+// /**
+//  * used for stuff like namespaces and their methods,
+//  * stuff that needs to be evaluated in expressions but
+//  * has no item representation in df
+//  */
+// export abstract class InternalValue extends CodeValue {
+//     constructor(astNode?: ASTNode) { super(astNode); }
 
-    isCompileTimeConstant() { return false; }
-}
+//     isCompileTimeConstant() { return false; }
+// }
 
-/**
- * used for actual values like vars, strings, numbers,
- * anything that does have an actual item representation in diamondfire
- */
-export abstract class TangibleValue extends CodeValue {
-    constructor(astNode?: ASTNode) { super(astNode); }
+// /**
+//  * used for actual values like vars, strings, numbers,
+//  * anything that does have an actual item representation in diamondfire
+//  */
+// export abstract class CodeValue extends CodeValue {
+//     constructor(astNode?: ASTNode) { super(astNode); }
 
-    abstract templateForm(): any;
+//     abstract templateForm(): any;
     
-    isCompileTimeConstant() { return true; }
-}
+//     isCompileTimeConstant() { return true; }
+// }
 
 //=-------------------=\\
 //=- internal values -=\\
 //=-------------------=\\
 
-export class NamespaceValue extends InternalValue {
+export class NamespaceValue extends CodeValue {
     private type: Type;
     constructor(
         public namespace: NamespaceDefinition,
@@ -74,33 +109,57 @@ export class NamespaceValue extends InternalValue {
         this.type = Type.namespace(namespace);
     }
 
+    isTangible = NEVER_TANGIBLE;
+
     getType(typeProcessor: TypeProcessor): Type {
         return this.type;
     }
+
+    isCompileTimeConstant(): boolean {
+        return false;
+    }
 }
 
-export class FunctionValue extends InternalValue {
+export class FunctionValue extends CodeValue {
     constructor(
         public definition: FunctionDefinition,
-        public methodCallOf?: TangibleValue,
+        public methodCallOf?: CodeValue,
         astNode?: ASTNode
     ) { super(astNode); }
+
+    isTangible = NEVER_TANGIBLE;
+
+    isCompileTimeConstant(): boolean {
+        return false;
+    }
 }
 
-export class MultiValue extends InternalValue {
+export class MultiValue extends CodeValue {
     constructor(
         public values: CodeValue[],
         public overflowType: Type,
         astNode?: ASTNode,
     ) { super(astNode); }
+
+    isTangible = NEVER_TANGIBLE;
+
+    isCompileTimeConstant(): boolean {
+        return false;
+    }
 }
 
 
 /**
  * used to represent void return values of functions
  */
-export class EmptyValue extends InternalValue {
+export class EmptyValue extends CodeValue {
     constructor(astNode?: ASTNode) { super(astNode); }
+
+    isTangible = NEVER_TANGIBLE;
+
+    isCompileTimeConstant(): boolean {
+        return false;
+    }
 }
 
 /**
@@ -110,15 +169,23 @@ export class EmptyValue extends InternalValue {
  * this is only used for error recovery and will never be
  * present when compiling error-free code
  */
-export class MissingValue extends InternalValue {
+export class MissingValue extends CodeValue {
     constructor(astNode?: ASTNode) { super(astNode); }
+
+    isTangible = NEVER_TANGIBLE;
+
+    isCompileTimeConstant(): boolean {
+        return false;
+    }
 }
 
 //=-------------------=\\
 //=- tangible values -=\\
 //=-------------------=\\
 
-export class NumberValue extends TangibleValue {
+
+
+export class NumberValue extends CodeValue implements TangibleValue {
     constructor(
         public value: string | PCode[],
         astNode?: ASTNode
@@ -127,6 +194,8 @@ export class NumberValue extends TangibleValue {
     getType(typeProcessor: TypeProcessor): Type {
         return Type.num;
     }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     /**
      * Will throw an error if used on a non-constant number
@@ -157,8 +226,7 @@ export class NumberValue extends TangibleValue {
         return `num('${this.value}')`;
     }
 }
-
-export class StringValue extends TangibleValue {
+export class StringValue extends CodeValue {
     constructor(
         public value: string | PCode[],
         astNode?: ASTNode
@@ -167,6 +235,8 @@ export class StringValue extends TangibleValue {
     getType(typeProcessor: TypeProcessor): Type {
         return Type.str;
     }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     templateForm() {
         return {
@@ -188,11 +258,13 @@ export class StringValue extends TangibleValue {
     }
 }
 
-export class StyledTextValue extends TangibleValue {
+export class StyledTextValue extends CodeValue {
     constructor(
         public value: string,
         astNode?: ASTNode
     ) { super(astNode); }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         return Type.txt;
@@ -208,18 +280,26 @@ export class StyledTextValue extends TangibleValue {
         };
     }
 
+    // TODO: maybe take percent codes into account?
+    isCompileTimeConstant(): boolean {
+        return true;
+    }
+
     toString(): string {
         return `txt('${this.value}')`;
     }
+
 }
 
-export class VectorValue extends TangibleValue {
+export class VectorValue extends CodeValue {
     constructor(
         public x: string,
         public y: string,
         public z: string,
         astNode?: ASTNode
     ) { super(astNode); }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         return Type.vec;
@@ -237,12 +317,16 @@ export class VectorValue extends TangibleValue {
         };
     }
 
+    isCompileTimeConstant(): boolean {
+        return true;
+    }
+
     toString(): string {
         return `vec(${this.x}, ${this.y}, ${this.z})`;
     }
 }
 
-export class LocationValue extends TangibleValue {
+export class LocationValue extends CodeValue {
     constructor(
         public x: string,
         public y: string,
@@ -251,6 +335,8 @@ export class LocationValue extends TangibleValue {
         public yaw: string,
         astNode?: ASTNode
     ) { super(astNode); }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         return Type.loc;
@@ -273,12 +359,16 @@ export class LocationValue extends TangibleValue {
         };
     }
 
+    isCompileTimeConstant(): boolean {
+        return true;
+    }
+
     toString(): string {
         return `loc(${this.x}, ${this.y}, ${this.z}, ${this.pitch}, ${this.yaw})`;
     }
 }
 
-export class SoundValue extends TangibleValue {
+export class SoundValue extends CodeValue {
     constructor(
         public sound: string,
         public pitch: number, 
@@ -287,6 +377,8 @@ export class SoundValue extends TangibleValue {
         public variant?: string,
         astNode?: ASTNode,
     ) { super(astNode) }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         return Type.snd;
@@ -305,10 +397,14 @@ export class SoundValue extends TangibleValue {
             "version": AD.isSoundIdLegacy(this.sound) ? 0 : AD.VERSIONS.snd,
         }
     }
+
+    isCompileTimeConstant(): boolean {
+        return true;
+    }
 }
 
 
-export class PotionValue extends TangibleValue {
+export class PotionValue extends CodeValue {
     constructor(
         public effect: string, 
         /** UNLIKE MINECRAFT this is 1-based; value of 0 != level 1 */
@@ -317,6 +413,8 @@ export class PotionValue extends TangibleValue {
         public duration: number,
         astNode?: ASTNode,
     ) {super(astNode);}
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         return Type.pot;
@@ -333,6 +431,10 @@ export class PotionValue extends TangibleValue {
             },
             "version": AD.isPotionIdLegacy(this.effect) ? 0 : AD.VERSIONS.pot,
         }
+    }
+
+    isCompileTimeConstant(): boolean {
+        return true;
     }
 }
 
@@ -357,7 +459,7 @@ export interface ParticleExtraData {
     waterBlocks?: number,
     burstImpulse?: number,
 }
-export class ParticleValue extends TangibleValue {
+export class ParticleValue extends CodeValue {
     constructor(
         public particle: string,
         public amount: number,
@@ -366,6 +468,8 @@ export class ParticleValue extends TangibleValue {
         public data: ParticleExtraData,
         astNode?: ASTNode,
     ) { super(astNode); }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         return Type.par;
@@ -387,9 +491,13 @@ export class ParticleValue extends TangibleValue {
             "version": AD.isParticleIdLegacy(this.particle) ? 0 : AD.VERSIONS.part,
         }
     }
+
+    isCompileTimeConstant(): boolean {
+        return true;
+    }
 }
 
-export class ItemValue extends TangibleValue {
+export class ItemValue extends CodeValue {
     constructor(
         public id: string,
         public count: number,
@@ -400,6 +508,8 @@ export class ItemValue extends TangibleValue {
         super(astNode);
         if (!id.startsWith("minecraft:")) id = "minecraft:" + id;
     }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         return Type.item;
@@ -414,9 +524,13 @@ export class ItemValue extends TangibleValue {
             "version": AD.VERSIONS.item,
         }
     }
+
+    isCompileTimeConstant(): boolean {
+        return true;
+    }
 }
 
-export class LibraryItemValue extends TangibleValue {
+export class LibraryItemValue extends CodeValue {
     constructor(
         /** this data MUST be valid nbt, always validate nbt before passing it in here */
         public data: string,
@@ -428,6 +542,8 @@ export class LibraryItemValue extends TangibleValue {
     ) {
         super(astNode);
     }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         return Type.item;
@@ -446,9 +562,13 @@ export class LibraryItemValue extends TangibleValue {
             "version": AD.VERSIONS.item,
         }
     }
+
+    isCompileTimeConstant(): boolean {
+        return true;
+    }
 }
 
-export class VariableValue extends TangibleValue {
+export class VariableValue extends CodeValue {
     public isTempVar: boolean = false;
 
     constructor(
@@ -457,6 +577,8 @@ export class VariableValue extends TangibleValue {
         private explicitType?: Type,
         astNode?: ASTNode
     ) { super(astNode); }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getVarId(): VariableId {
         return VariableId.get(this.scope,this.name.toString());;
@@ -489,14 +611,16 @@ export class VariableValue extends TangibleValue {
         };
     }
 
-    isCompileTimeConstant() { return false; }
+    isCompileTimeConstant(): boolean { 
+        return false; 
+    }
 
     toString(): string {
         return `var${this.explicitType ? `<${this.explicitType.name}>` : ""}(${this.scope}, '${this.name}')`;
     }
 }
 
-export class BucketVariableValue extends TangibleValue {
+export class BucketVariableValue extends CodeValue {
     constructor(
         public bucket: string,
         public name: string,
@@ -504,6 +628,8 @@ export class BucketVariableValue extends TangibleValue {
         public namespaceAlias?: string,
         astNode?: ASTNode
     ) { super(astNode); }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         return Type.any;
@@ -522,15 +648,19 @@ export class BucketVariableValue extends TangibleValue {
         };
     }
 
-    isCompileTimeConstant() { return false; }
+    isCompileTimeConstant(): boolean { 
+        return false; 
+    }
 }
 
-export class GameValueValue extends TangibleValue {
+export class GameValueValue extends CodeValue {
     constructor(
         public value: string,
         public target: TargetType,
         astNode?: ASTNode
     ) {super(astNode);}
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         let dfType = AD.gameValues[this.value]?.type;
@@ -550,18 +680,22 @@ export class GameValueValue extends TangibleValue {
         };
     }
 
-    isCompileTimeConstant() { return false; }
+    isCompileTimeConstant(): boolean { 
+        return false; 
+    }
 }
 
-export class ParameterValue extends TangibleValue {
+export class ParameterValue extends CodeValue {
     constructor(
         public name: string,
         public type: string,
         public plural: boolean,
         public optional: boolean,
-        public defaultValue: TangibleValue | null,
+        public defaultValue: CodeValue | null,
         astNode?: ASTNode,
     ) { super(astNode); }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         throw new Error("Attempted to get type of a parameter value");
@@ -580,9 +714,13 @@ export class ParameterValue extends TangibleValue {
             "version": AD.VERSIONS.pn_el,
         }
     }
+
+    isCompileTimeConstant(): boolean {
+        return true;
+    }
 }
 
-export class ActionTagValue extends TangibleValue {
+export class ActionTagValue extends CodeValue {
     constructor(
         public definition: Tag,
         public option: string,
@@ -591,6 +729,8 @@ export class ActionTagValue extends TangibleValue {
     ) {
         super(astNode);
     }
+
+    isTangible = ALWAYS_TANGIBLE;
 
     getType(typeProcessor: TypeProcessor): Type {
         throw new Error("Attempted to get type of an action tag value");

@@ -297,7 +297,7 @@ export class CodeCompiler {
                             // this is tricky since you need a default which represents "undefined" and you can't just use 0
                             // since what if the user passes that in
                             let [item, code] = this.compileExpression(param.defaultValue, {});
-                            if (item instanceof TangibleValue) {
+                            if (item.isTangible()) {
                                 defaultValue = item;
                             }
                             
@@ -620,7 +620,7 @@ export class CodeCompiler {
 
         let [val, valCode] = this.compileExpression(e, context);
 
-        if (!(val instanceof TangibleValue)) {
+        if (!(val.isTangible())) {
             this.reportError(e, `Cannot check truthiness of '${val.constructor.name}'`, val);
             return [];
         }
@@ -675,7 +675,7 @@ export class CodeCompiler {
                 return true;
             }
 
-            if (!(accessor instanceof TangibleValue)) {
+            if (!(accessor.isTangible())) {
                 this.reportError(
                     expression.propertyName,
                     `Type '${accessor.getType(this.env.types)}' cannot be used as an indexer`
@@ -779,7 +779,7 @@ export class CodeCompiler {
         context: ExpressionContext
     ): [CodeValue, CodeBlock[], skipReSetOperation?: boolean] {
         let code: CodeBlock[] = [];
-        if (mode == "member" && accessor instanceof TangibleValue) {
+        if (mode == "member" && accessor instanceof CodeValue && accessor.isTangible()) {
             // multivalue indexing
             if (accessee instanceof MultiValue) {
                 return [accessee.values[(accessor as NumberValue).toNumber() - 1], []];
@@ -816,7 +816,7 @@ export class CodeCompiler {
 
             let definition = accesseeType.getPropertyDefinition(accessor, this.env.types);
             if (definition instanceof FunctionDefinition) {
-                return [new FunctionValue(definition, accessee instanceof TangibleValue ? accessee : undefined, expression), code];
+                return [new FunctionValue(definition, accessee.isTangible() ? accessee : undefined, expression), code];
             }
             else if (definition instanceof NamespaceDefinition) {
                 return [new NamespaceValue(definition,expression), code, true];
@@ -849,7 +849,7 @@ export class CodeCompiler {
         exprContext: ExpressionContext,
     ): CodeBlock[] {
         let accesseeType = accessee.getType(this.env.types);
-        if (mode == "member" && accessor instanceof TangibleValue && accessee instanceof TangibleValue) {
+        if (mode == "member" && accessor instanceof CodeValue && accessor.isTangible() &&  accessee.isTangible()) {
             if (accesseeType.matches(Type.list)) {
                 return [new ActionBlock(DFCodeblockName.SET_VARIABLE,{
                     action: "SetListValue",
@@ -926,6 +926,8 @@ export class CodeCompiler {
             let methodCallOf: TangibleValue | undefined;
             if (callee instanceof FunctionValue) {
                 definition = callee.definition;
+                if (callee.methodCallOf && !callee.methodCallOf.isTangible())
+                    throw new Error(`Tried to call method on non-tangible value '${callee.methodCallOf?.constructor.name}'`)
                 methodCallOf = callee.methodCallOf;
             } else if (callee instanceof NamespaceValue) {
                 if (callee.namespace.nameFunction) {
@@ -1015,7 +1017,7 @@ export class CodeCompiler {
             for (const element of e.elements) {
                 let [value, valueCode] = this.compileExpression(element, context);
                 code.push(...valueCode);
-                if (!(value instanceof TangibleValue)) {
+                if (!(value.isTangible())) {
                     this.reportError(element, `${value.constructor.name} cannot be stored in lists`, value);
                     continue;
                 }
@@ -1040,7 +1042,7 @@ export class CodeCompiler {
                 if (entry.key instanceof GroupExpression) {
                     let [key, keyCode] = this.compileExpression(entry.key, context);
                     let keyType = key.getType(this.env.types);
-                    if (keyType.matches(Type.str) && key instanceof TangibleValue) {
+                    if (keyType.matches(Type.str) && key.isTangible()) {
                         code.push(...keyCode);
                         keysContents.push(key);
                     } else {
@@ -1055,7 +1057,7 @@ export class CodeCompiler {
 
                 // value
                 let [value, valueCode] = this.compileExpression(entry.value, context);
-                if (!(value instanceof TangibleValue)) {
+                if (!(value.isTangible())) {
                     this.reportError(entry, `${value.constructor.name} cannot be stored in lists`, value);
                     continue;
                 }
@@ -1354,7 +1356,7 @@ export class CodeCompiler {
                                 // if the condition could be inlined in the filter block, the optimizer will handle that
                                 [value, valueCode] = this.compileExpression(opr, {...exprContext, perSelectedMode: true});
                                 errorNode = opr;
-                                if (!(value instanceof TangibleValue)) {
+                                if (!(value.isTangible())) {
                                     this.reportError(opr, `Cannot check truthiness of '${value.constructor.name}'`, value);
                                     return;
                                 }
@@ -1457,7 +1459,7 @@ export class CodeCompiler {
                         return [];
                     }
         
-                    if (!(v instanceof TangibleValue)) {
+                    if (!(v.isTangible())) {
                         this.reportError(
                             v.astNode ?? s.rightValue,
                             `${v.constructor.name} cannot be stored in variables`,
@@ -1507,7 +1509,7 @@ export class CodeCompiler {
                         generatePath(expr.left, typeOverride ?? this.env.types.evaluateExplicitType(expr.type))
                     } else if (expr instanceof BracketedAccessExpression) {
                         let [accessor, keyCode] = this.compileExpression(expr.propertyName, exprContext);
-                        if (!(accessor instanceof TangibleValue)) return;
+                        if (!(accessor.isTangible())) return;
                         code.push(...keyCode);
                         path.unshift({
                             resultTypeOverride: typeOverride,
@@ -1558,7 +1560,7 @@ export class CodeCompiler {
                         walkPath(child, pathIndex+1);
                         // TODO(namespaces): this HAS to have ramifications
                         if (!skipReSetOperation) {
-                            if (child instanceof TangibleValue) {
+                            if (child.isTangible()) {
                                 code.push(...this.compileSingleAccessSet(currentAccessee,accessor,child,path[pathIndex].accessMode,exprContext));
                             } else {
                                 this.reportError(
@@ -1571,7 +1573,7 @@ export class CodeCompiler {
                     } 
                     // base case: actually modify the value
                     else {
-                        if (!(values[i] instanceof TangibleValue)) {
+                        if (!(values[i].isTangible())) {
                             this.reportError(
                                 values[i].astNode ?? (s instanceof AssignmentStatement ? s.rightValue[i] : s), 
                                 "This value cannot be stored in variables"
@@ -1584,7 +1586,7 @@ export class CodeCompiler {
                         if (s.operator.type != TokenType.EQUALS) {
                             let incrementBase: TangibleValue;
                             if (path.length == 0) {
-                                if (!(currentAccessee instanceof TangibleValue)) {
+                                if (!(currentAccessee.isTangible())) {
                                     this.reportError(
                                         currentAccessee.astNode ?? assigneeExpr,
                                         `This value cannot be assigned to`,
@@ -1595,7 +1597,7 @@ export class CodeCompiler {
                                 incrementBase = currentAccessee;
                             } else {
                                 let [child, getterCode] = this.compileSingleAccessGet(currentAccessee,accessor,path[pathIndex].expr,path[pathIndex].accessMode,exprContext)
-                                if (!(child instanceof TangibleValue)) {
+                                if (!(child.isTangible())) {
                                     this.reportError(
                                         assigneeExpr,
                                         `This value cannot be assigned to`,
@@ -1611,7 +1613,7 @@ export class CodeCompiler {
                                 incrementBase = child;
                             }
                             let [newValue, newCode] = Operations.evaluateBinaryValue(incrementBase, s.operator, val, this.getEvaluationContext(), s instanceof IncrementStatement)
-                            if (!(newValue instanceof TangibleValue)) return;
+                            if (!(newValue.isTangible())) return;
                             val = newValue;
                             code.push(...newCode);
                         }
@@ -1667,7 +1669,7 @@ export class CodeCompiler {
                                 )
                                 return;
                             }
-                            if (!(currentAccessee instanceof TangibleValue)) {
+                            if (!(currentAccessee.isTangible())) {
                                 this.reportError(
                                     currentAccessee.astNode ?? assigneeExpr,
                                     `This value cannot be assigned to`,
@@ -1721,7 +1723,7 @@ export class CodeCompiler {
                 for (let i = 0; i < s.values.length && i < context.lineEntry.returnTypes.length; i++) {
                     let valueExpr = s.values[i];
                     let [value, valueCode] = this.compileExpression(valueExpr, exprContext);
-                    if (!(value instanceof TangibleValue)) {
+                    if (!(value.isTangible())) {
                         this.reportError(valueExpr, `${value.constructor.name} cannot be returned from functions`);
                         continue;
                     }
@@ -1845,7 +1847,7 @@ export class CodeCompiler {
                 code.push(...amountCode);
 
                 let failed = false;
-                if (!(amount instanceof TangibleValue)) {
+                if (!(amount.isTangible())) {
                     this.reportError(
                         amountExpr,
                         `${amount.constructor.name} is not allowed here`,
@@ -1955,14 +1957,14 @@ export class CodeCompiler {
                 code.push(...iteratorValueCode);
                 
                 // iterate over lists
-                if (iteratorValue.getType(this.env.types).matches(Type.list) && iteratorValue instanceof TangibleValue) { 
+                if (iteratorValue.getType(this.env.types).matches(Type.list) && iteratorValue.isTangible()) { 
                     code.push(new ActionBlock(DFCodeblockName.REPEAT, {
                         action: "ForEach",
                         args: [...varValues, iteratorValue]
                     }));
                 }
                 // iterate over dicts
-                else if (iteratorValue.getType(this.env.types).matches(Type.dict) && iteratorValue instanceof TangibleValue) {
+                else if (iteratorValue.getType(this.env.types).matches(Type.dict) && iteratorValue.isTangible()) {
                     expectedVars = 2;
                     code.push(new ActionBlock(DFCodeblockName.REPEAT, {
                         action: "ForEachEntry",
@@ -2038,7 +2040,7 @@ export class CodeCompiler {
                 if (!member.parent) continue;
                 let [val, code] = this.compileExpression(valueExpr,{});
 
-                if (!(val instanceof TangibleValue)) {
+                if (!(val.isTangible())) {
                     this.reportError(valueExpr,`${val.constructor.name} cannot be assigned to variables`,val);
                     continue;
                 }

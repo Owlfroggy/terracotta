@@ -472,7 +472,7 @@ export const PAR_CONSTRUCTOR = (new FunctionDefinition("par")
                     `Expected type '${type.name}', got '${argType.name}'`
                 );
                 return false;
-            } else if (!(arg instanceof TangibleValue)) {
+            } else if (!(arg.isTangible())) {
                 ctx.reportError(
                     arg.astNode ?? callNode.callee,
                     `${arg.constructor.name} is not allowed here`

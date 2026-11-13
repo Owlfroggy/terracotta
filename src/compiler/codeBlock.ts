@@ -107,7 +107,7 @@ export class ActionBlock extends CodeBlock {
             args: {
                 items: [
                     // args
-                    ...this.args.filter(v => v instanceof TangibleValue).map((v, i) => ({item: v.templateForm(), slot: i})),
+                    ...this.args.filter(v => v.isTangible()).map((v, i) => ({item: v.templateForm(), slot: i})),
                     // tags (the templateForm() itself takes care of the item and slot wrapper)
                     ...tags.map(v => v.templateForm())
                 ]

@@ -285,7 +285,7 @@ export function generateActionHook(functionName: string, codeblock: DFCodeblockN
 
             let actionBlock = new ActionBlock(codeblock,{
                 action: actionDFName, 
-                args: args.filter(v => v instanceof TangibleValue), 
+                args: args.filter(v => v.isTangible()), 
                 tags: tags, 
                 target: target
             });
@@ -338,7 +338,7 @@ export function generateTagSpecifiedActionHook(
 
             let code = new ActionBlock(codeblock,{
                 action: actionDFName, 
-                args: args.filter(v => v instanceof TangibleValue), 
+                args: args.filter(v => v.isTangible()), 
                 tags: tags, 
                 target: target
             });

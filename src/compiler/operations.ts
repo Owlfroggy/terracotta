@@ -95,7 +95,7 @@ export class Operations {
         );
         // make sure left and right are both tangible
         for (const v of [left, right]) {
-            if (!(v instanceof TangibleValue)) {
+            if (!(v.isTangible())) {
                 if (!(v instanceof MissingValue)) {
                     ctx.reportError(
                         op.parent ?? op,
@@ -170,7 +170,7 @@ export class Operations {
         let opSymbol = op.value;
         let opType = INCREMENTOR_OPERATIONS.has(op.type) ? INCREMENTOR_OPERATIONS.get(op.type)! : op.type;
         // make sure left and right are both tangible
-        if (!(val instanceof TangibleValue)) {
+        if (!(val.isTangible())) {
             if (!(val instanceof MissingValue)) {
                 ctx.reportError(
                     op,
