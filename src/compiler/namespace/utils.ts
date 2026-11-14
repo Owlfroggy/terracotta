@@ -19,7 +19,7 @@ export function getNamespaceMemberType(namespace: NamespaceDefinition, member: s
     if (member && member in namespace.members) {
         let def = namespace.members[member][0];
         if (def?.isFunctionDefinition()) {
-            return Type.func(def);
+            return Type.function(def);
         }
         else if (def?.isNamespaceDefinition()) {
             return Type.namespace(def);

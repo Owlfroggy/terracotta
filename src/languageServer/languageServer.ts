@@ -332,7 +332,7 @@ function generateTypeMemberCompletions(type: Type): CompletionItem[] {
     let items: CompletionItem[] = [];
     for (const m of members) {
         let mType = type.getMemberType(m);
-        if (mType.matches(Type.func)) {
+        if (mType.matches(Type.function)) {
             items.push(generateDefinitionCompletion(m, (mType.data as FuncTypeData).definition));
         } else {
             let name = isIdentifier(m) ? m : valueToTCString(m);

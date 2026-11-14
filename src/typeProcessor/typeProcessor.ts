@@ -501,7 +501,7 @@ export class TypeProcessor {
             // it's okay that expressions are being evaluated before types have been analyzed since var
             // namespace methods have no requirements to call so it will always return the right definition
             let calleeType = this.evaluateExpression(opr.callee);
-            if (!calleeType.matches(Type.func)) return;
+            if (!calleeType.matches(Type.function)) return;
             let def = (calleeType.data as FuncTypeData).definition;
 
             // var.isType();
@@ -601,7 +601,7 @@ export class TypeProcessor {
                 .withReturnType(returnType)
                 .withCompilationBody(isProcess ? COMPILE_START_PROCESS : COMPILE_CALL_FUNCTION)
                 .withASTNode(statement)
-                .withFlags({isProcess})
+                .withFlags({isProcess,isReferenceable:true})
             );
         }
         // repeat counter var
@@ -962,7 +962,7 @@ export class TypeProcessor {
                         return Type.namespace(resolved);
                     }
                     else if (resolved instanceof FunctionDefinition) {
-                        return Type.func(resolved);
+                        return Type.function(resolved);
                     }
                     else if (resolved instanceof NamespaceVariableDefinition) {
                         return resolved.type;
@@ -1022,10 +1022,10 @@ export class TypeProcessor {
         else if (expression instanceof CallExpression) {
             let calleeType = this.evaluateExpression(expression.callee);
             let def: FunctionDefinition | null;
-            if (calleeType.name == 'func') {
+            if (calleeType.matches(Type.function)) {
                 def = (calleeType.data as FuncTypeData).definition;
             }
-            else if (calleeType.name == 'namespace') {
+            else if (calleeType.matches(Type.namespace)) {
                 def = (calleeType.data as NamespaceTypeData).namespace.nameFunction!;
             } else {
                 return Type.unknown;
@@ -1052,7 +1052,7 @@ export class TypeProcessor {
         else if (expression instanceof SelectionExpression) {
             let definitionBank = expression.keyword.type == TokenType.SELECT ? SELECT_ACTIONS : FILTER_ACTIONS
             if (expression.name.value in definitionBank) {
-                return Type.func(definitionBank[expression.name.value])
+                return Type.function(definitionBank[expression.name.value])
             } else {
                 return Type.unknown;
             }

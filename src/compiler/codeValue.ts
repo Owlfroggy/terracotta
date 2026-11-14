@@ -127,10 +127,33 @@ export class FunctionValue extends CodeValue {
         astNode?: ASTNode
     ) { super(astNode); }
 
-    isTangible = NEVER_TANGIBLE;
+    isTangible = (): this is TangibleValue => !!this.definition.flags.isReferenceable;
 
+    getType(typeProcessor: TypeProcessor): Type {
+        return Type.function(this.definition);
+    }
+
+    // TODO(namespaces): figure out when this should be true
     isCompileTimeConstant(): boolean {
         return false;
+    }
+
+    templateForm() {
+        if (this.isTangible()) {
+            let name = this.definition.name;
+            if (this.definition.parent) {
+                name = this.definition.parent.getPrefix() + name;
+            }
+            return {
+                "id": "txt",
+                "data": {
+                    "name": name
+                },
+                "version": AD.VERSIONS.txt,
+            };
+        } else {
+            super.templateForm();
+        }
     }
 }
 

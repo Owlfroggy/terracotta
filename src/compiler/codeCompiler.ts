@@ -11,7 +11,7 @@ import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessEx
 import { CodeValue, EmptyValue, FunctionValue, ItemValue, MissingValue, MultiValue, NamespaceValue, NumberValue, ParameterValue, LibraryItemValue, StringValue, StyledTextValue, TangibleValue, VariableValue, GameValueValue, BucketVariableValue } from "./codeValue.ts";
 import { TempVarProvider } from "./tempVarProvider.ts";
 import { Operations } from "./operations.ts";
-import { Type } from "../typeProcessor/type.ts";
+import { FuncTypeData as FunctionTypeData, Type } from "../typeProcessor/type.ts";
 import { DFCodeblockName, DFRank, dfTypeToTC, DFValueType, DICT_LENGTH_LIMIT, LIST_LENGTH_LIMIT, STRING_LENGTH_LIMIT, TC_HEADER, tcTypeToDFParamType } from "../df/constants.ts";
 import { CodeOptimizer } from "./optimizer/optimizer.ts";
 import { count, warn } from "node:console";
@@ -922,13 +922,37 @@ export class CodeCompiler {
         else if (e instanceof CallExpression) {
             let [callee, preCode] = this.compileExpression(e.callee, context);
 
+            let calleeType = callee.getType(this.env.types);
+
             let definition: FunctionDefinition | null = null;
             let methodCallOf: TangibleValue | undefined;
-            if (callee instanceof FunctionValue) {
-                definition = callee.definition;
-                if (callee.methodCallOf && !callee.methodCallOf.isTangible())
-                    throw new Error(`Tried to call method on non-tangible value '${callee.methodCallOf?.constructor.name}'`)
-                methodCallOf = callee.methodCallOf;
+            if (calleeType.matches(Type.function)) {
+                definition = (calleeType.data as FunctionTypeData).definition;
+
+                // TODO(namespaces): will there ever be a case in which a referenced function is a method?
+                if (callee instanceof FunctionValue) {
+                    if (callee.methodCallOf && !callee.methodCallOf.isTangible())
+                        throw new Error(`Tried to call method on non-tangible value '${callee.methodCallOf?.constructor.name}'`)
+                    methodCallOf = callee.methodCallOf;
+                } else if (callee instanceof VariableValue) {
+                    definition = definition.clone();
+
+                    if (callee.scope == VariableScope.LINE) {
+                        definition.name = `%var(${callee.name})`;
+                    } else {
+                        // work around stupid %var() scope shadowing
+                        // TODO(namespaces): let namespace vars not deal with this crap
+                        let temp = tvp.newTempVar(calleeType);
+                        preCode.push(new ActionBlock(DFCodeblockName.SET_VARIABLE,{
+                            action: "=",
+                            args: [temp, callee]
+                        }));
+                        definition.name = `%var(${temp.name})`;
+                    }
+                } else {
+                    // TODO(namespaces): investigate this edge case
+                    this.reportError(e.callee,`[INTERNAL COMPILER ERROR] Calling function on ${callee.constructor.name}?`)
+                }
             } else if (callee instanceof NamespaceValue) {
                 if (callee.namespace.nameFunction) {
                     definition = callee.namespace.nameFunction;

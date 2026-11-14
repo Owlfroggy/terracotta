@@ -52,7 +52,8 @@ export type TypeConstructor<F extends ((...args: any[]) => Type)> = F & {
 export class Type {
     /** types that variables can store */
     public static assignableTypes: Set<string> = new Set([
-        'any', 'num', 'str', 'txt', 'list', 'dict', 'item', 'loc', 'vec', 'pot', 'par', 'snd', 'dialog'
+        'any', 'num', 'str', 'txt', 'list', 'dict', 'item', 'loc', 'vec', 'pot', 'par', 'snd', 'dialog',
+        'function'
     ])
 
     private static makeTypeConstructor<F extends (...args: any[]) => Type>(typeName: string, subTypeCount: number, constructor: F): TypeConstructor<F> {
@@ -240,10 +241,16 @@ export class Type {
         }
     );
 
-    public static func = this.makeTypeConstructor(
-        'func', 0,
+    public static function = this.makeTypeConstructor(
+        'function', 0,
         (definition: FunctionDefinition) => {
-            return new Type('func', {data: {definition}});
+            let stringify = () => {
+                if (!definition.flags.isReferenceable || definition.signatures.length != 1) 
+                    return 'function';
+                let params = definition.signatures[0].params;
+                return `function(${params.map(p => p.type).join(", ")}) => ${definition.defaultReturnType.toString()}`
+            }
+            return new Type('function', {stringify, data: {definition}});
         }
     );
 

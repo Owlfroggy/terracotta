@@ -51,6 +51,19 @@ interface FunctionDefinitionFlags {
      * */
     returnVarsAtEnd?: boolean,
     isProcess?: boolean,
+
+    /**
+     * This should only be true if this function exists in a way that can be dynamically 
+     * accessed at runtime (via %var or some other equivalent method).
+     * 
+     * If true, `FunctionValue`s with this definition will be tangible
+     */
+    isReferenceable?: boolean,
+    /**
+     * If true, this definition does not reference a known function and instead serves as
+     * a type that could be used to access any number of compatbile functions
+     */
+    isVirtual?: boolean,
 };
 
 export class FunctionDefinition extends Definition {
