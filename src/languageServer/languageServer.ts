@@ -528,9 +528,9 @@ function getNearestCallNode(node: ASTNode, typeProcessor: TypeProcessor, envFram
             definition = REPEAT_ACTIONS[callNode.callee.token.value]!.def;
         } 
         // normal functions
-        else if (calleeType.name == "func") {
+        else if (calleeType.matches(Type.function)) {
             definition = (calleeType.data as FuncTypeData).definition
-        } else if (calleeType.name == "namespace") {
+        } else if (calleeType.matches(Type.namespace)) {
             definition = (calleeType.data as NamespaceTypeData).namespace.nameFunction ?? null;
         }
         if (!definition) return [null, null];
@@ -721,9 +721,10 @@ export class LanguageServer {
             if (node == null) return; // todo: this is bad
             let envFrame = doc.workspace.typeProcessor.getNodeFrame(node);
 
-
             let [callNode, definition] = getNearestCallNode(node, doc.workspace.typeProcessor, envFrame, index);
+            slog(`${callNode}, ${definition}`);
             if (callNode == null || definition == null) return;
+
 
             let [calleeValue, calleeCode] = doc.compiler.compileExpression(callNode.callee, {});
 
