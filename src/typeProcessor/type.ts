@@ -250,7 +250,36 @@ export class Type {
                 let params = definition.signatures[0].params;
                 return `function(${params.map(p => p.type).join(", ")})[${definition.defaultReturnType.toString()}]`
             }
-            return new Type('function', {stringify, data: {definition}});
+
+            function compare(to: Type, comparatorKey: "strictlyMatches" | "isAssignableTo") {
+                if (!to.matches(Type.function)) return false;
+                let otherDef = (to.data as FuncTypeData).definition;
+                if (definition.signatures.length != otherDef.signatures.length) return false;
+
+                for (let s = 0; s < definition.signatures.length; s++) {
+                    let thisSig = definition.signatures[s];
+                    let otherSig = otherDef.signatures[s];
+                    if (thisSig.params.length != otherSig.params.length) return false;
+                    for (let p = 0; p < thisSig.params.length; p++) {
+                        let thisParam = thisSig.params[p];
+                        let otherParam = otherSig.params[p];
+                        if (!thisParam.type[comparatorKey](otherParam.type)) return false;
+                        // TODO(namespaces): handle optionality and plurality for parameters
+                    }
+                }
+
+                if (!definition.defaultReturnType[comparatorKey](otherDef.defaultReturnType)) return false;
+
+                return true;
+            }
+            let strictMatchCallback = (to: Type) => compare(to, "strictlyMatches");
+            let assignabilityCallback = (to: Type) => {
+                if (to.matches(Type.var)) to = (to.data as VarTypeData).varType;
+                if (to.matches(Type.any)) return true;
+                return compare(to, "isAssignableTo");
+            };
+            
+            return new Type('function', {strictMatchCallback, assignabilityCallback, stringify, data: {definition}});
         }
     );
 
