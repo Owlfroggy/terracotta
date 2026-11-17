@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression, NamespacePathExpression } from "../ast/expression.ts";
+import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression, NamespacePathExpression, FunctionTypeExpression } from "../ast/expression.ts";
 import { EventStatement, ExpressionStatement, RepeatStatement, ReturnStatement, SingleKeywordStatement, Statement, FunctionStatement, IfStatement, WhileStatement, ForStatement, DoStatement, AssignmentStatement, PerSelectedStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
 import { Token, TokenType, BindingPower } from "../ast/token.ts";
 import { ErrorPositionMode, ErrorType, TCError, TCNodeError } from "../error/error.ts";
@@ -302,11 +302,11 @@ export class Parser {
     }
 
     parseTypeExpression = (): TypeExpression | null  => {
-        let [typeToken, typeTokenFound] = this.expect([TokenType.IDENTIFIER, TokenType.OPEN_BRACKET, TokenType.OPEN_CURLY], false);
+        let [typeToken, typeTokenFound] = this.expect([TokenType.IDENTIFIER, TokenType.OPEN_BRACKET, TokenType.OPEN_CURLY, TokenType.FUNCTION], false);
         if (!typeTokenFound) return null;
 
 
-        let type: Token | ListExpression<TypeExpression> | DictionaryTypeExpression;
+        let type: Token | ListExpression<TypeExpression> | DictionaryTypeExpression | FunctionTypeExpression;
         let subType: ListExpression<TypeExpression> | null = null;
         let ellipses: Token | null = null;
         // normal type
@@ -323,8 +323,12 @@ export class Parser {
             type = this.parseTypedListExpression(TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET, TokenType.COMMA, this.parseTypeExpression)!;
         }
         // dict literal type
-        else {
+        else if (typeToken.type == TokenType.OPEN_CURLY) {
             type = this.parseDictionaryTypeExpression();
+        }
+        // function type
+        else {
+            type = this.parseFunctionTypeExpression();
         }
 
         if (this.currentToken().type == TokenType.ELLIPSES) {
@@ -596,6 +600,22 @@ export class Parser {
         }
         let [closer, closerFound] = this.expectOrMissing(TokenType.CLOSE_CURLY);
         return new DictionaryTypeExpression(opener, entries, overflowTypes, closer);
+    }
+
+    parseFunctionTypeExpression = (): FunctionTypeExpression => {
+        let keyword = this.consume();
+        
+        let params: ListExpression<TypeExpression> | null = null;
+        if (this.currentToken().type == TokenType.OPEN_PAREN) {
+            params = this.parseTypedListExpression(TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN, TokenType.COMMA, this.parseTypeExpression);
+        }
+
+        let returnTypes: ListExpression<TypeExpression> | null = null;
+        if (this.currentToken().type == TokenType.OPEN_BRACKET) {
+            returnTypes = this.parseTypedListExpression(TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET, TokenType.COMMA, this.parseTypeExpression);
+        }
+
+        return new FunctionTypeExpression(keyword, params, returnTypes);
     }
 
     parsePerSelectedExpression = (): PerSelectedExpression => {

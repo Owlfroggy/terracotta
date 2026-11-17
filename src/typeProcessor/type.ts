@@ -248,7 +248,7 @@ export class Type {
                 if (!definition.flags.isReferenceable || definition.signatures.length != 1) 
                     return 'function';
                 let params = definition.signatures[0].params;
-                return `function(${params.map(p => p.type).join(", ")}) => ${definition.defaultReturnType.toString()}`
+                return `function(${params.map(p => p.type).join(", ")})[${definition.defaultReturnType.toString()}]`
             }
             return new Type('function', {stringify, data: {definition}});
         }

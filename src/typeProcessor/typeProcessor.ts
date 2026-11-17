@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, GroupExpression, ListExpression, NamespacePathExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
+import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, FunctionTypeExpression, GroupExpression, ListExpression, NamespacePathExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
 import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { ErrorType, TCError, TCNodeError } from "../error/error.ts";
@@ -14,7 +14,7 @@ import { DFCodeblockName } from "../df/constants.ts";
 import { BooleanOperation } from "../compiler/booleanOperation.ts";
 import { actions } from "../df/actiondump.ts";
 import { commentsToDocumentation } from "../ast/documenter.ts";
-import { FunctionDefinition, ParameterSignatureEntry } from "../compiler/definition/function.ts";
+import { FunctionDefinition, ParameterSignature, ParameterSignatureEntry } from "../compiler/definition/function.ts";
 import { Definition } from "../compiler/definition/base.ts";
 import { NamespaceDefinition } from "../compiler/definition/namespace.ts";
 import { ValueDefinition } from "../compiler/definition/value.ts";
@@ -23,6 +23,7 @@ import { NamespaceVariableDefinition } from "../compiler/definition/namespaceVar
 import { slog } from "../languageServer/logging.ts";
 import { SegmentPCode } from "../pcode/pcode.ts";
 import { stat } from "@std/fs/unstable-stat";
+import { SignatureHelpRequest } from "vscode-languageserver";
 
 export enum VariableScope {
     SAVED,
@@ -1146,6 +1147,49 @@ export class TypeProcessor {
 
 
             return Type.dict(genericType ?? Type.void,elementTypes,elementDescriptions);
+        }
+        else if (expression.type instanceof FunctionTypeExpression) {
+            let def = new FunctionDefinition("<variable function>")
+                .withFlags({isVirtual: true, isReferenceable: true})
+                .withCompilationBody(COMPILE_CALL_FUNCTION);
+
+            // parameters
+            let params: ParameterSignatureEntry[] = [];
+            if (expression.type.parameters) {
+                let i = 0;
+                for (const p of expression.type.parameters.elements) {
+                    i++;
+                    // TODO(namespaces): prettier parameter names maybe?
+                    params.push({
+                        name: "p"+i,
+                        type: this.evaluateExplicitType(p,{allowVarType: true, allowEllipses: true, reportErrors: true}),
+                        // TODO(namespaces): handle optionality and plurality
+                        optional: false,
+                        plural: false,
+                    });
+                }
+            }
+            def.withSignatures([{params: params}]);
+
+            // return types
+            let returnType: Type;
+            let returnTypeExpr = expression.type.returnType;
+            if (!returnTypeExpr) {
+                returnType = Type.void;
+            } else if (returnTypeExpr.elements.length == 0) {
+                returnType = Type.void;
+                this.reportError(returnTypeExpr,"Expected return type inside brackets of function type");
+            } else if (returnTypeExpr.elements.length == 1) {
+                returnType = this.evaluateExplicitType(returnTypeExpr.elements[0],{reportErrors: true});
+            } else {
+                returnType = Type.multivalue(
+                    returnTypeExpr.elements.map(e => this.evaluateExplicitType(e, {reportErrors: true})),
+                    Type.void
+                );
+            }
+            def.withReturnType(returnType);
+
+            return Type.function(def);
         }
 
         let name = expression.type.value;

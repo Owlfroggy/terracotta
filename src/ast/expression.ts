@@ -46,7 +46,7 @@ export class VariableExpression extends Expression {
 
 export class TypeExpression extends Expression {
     constructor(
-        public type: Token | ListExpression<TypeExpression> | DictionaryTypeExpression,
+        public type: Token | ListExpression<TypeExpression> | DictionaryTypeExpression | FunctionTypeExpression,
         /** will only be set if `type` is a Token */
         public subType: ListExpression<TypeExpression> | null,
         public ellipses: Token | null = null,
@@ -204,6 +204,14 @@ export class DictionaryTypeExpression<T extends Expression = Expression> extends
         public overflowTypes: TypeExpression[],
         public closer: Token,
     ) {super(opener.startPos, closer.endPos);}
+}
+
+export class FunctionTypeExpression extends Expression {
+    constructor(
+        public keyword: Token,
+        public parameters: ListExpression<TypeExpression> | null,
+        public returnType: ListExpression<TypeExpression> | null,
+    ) { super(keyword.startPos, returnType?.endPos ?? parameters?.endPos ?? keyword.endPos) }
 }
 
 export class PerSelectedExpression extends Expression {
