@@ -143,7 +143,11 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	}
 
 	toTypeString(): string {
-		let output = 'namespace{'
+		let displayName = "";
+		if (!this.identifier.startsWith("<")) { // bandaid fix of the century
+			displayName = ` ${this.identifier}`;
+		}
+		let output = `namespace${displayName}{`
 		for (const [k, m] of this.iterateMembers()) {
 			if (m instanceof FunctionDefinition) {
 				if (m.signatures.length != 1) continue;

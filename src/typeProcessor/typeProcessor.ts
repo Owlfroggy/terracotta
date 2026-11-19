@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, FunctionTypeExpression, GroupExpression, ListExpression, NamespacePathExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
+import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, FunctionTypeExpression, GroupExpression, ListExpression, MissingExpression, NamespacePathExpression, NamespaceTypeExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
 import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { ErrorType, TCError, TCNodeError } from "../error/error.ts";
@@ -544,68 +544,7 @@ export class TypeProcessor {
     applyStatementVariables(statement: Statement, frame: EnvironmentFrame) { 
         // function/process parameters
         if (statement instanceof FunctionStatement) {
-            let signatureParams: ParameterSignatureEntry[] = [];
-
-            if (statement.params) {
-                let seenNames: Set<string> = new Set();
-                for (const param of statement.params.elements) {
-                    if (seenNames.has(param.name.value)) continue;
-                    seenNames.add(param.name.value);
-    
-                    let type: Type;
-                    let varType: Type;
-                    if (param.assignedType) {
-                        type = this.evaluateExplicitType(param.assignedType.type, {reportErrors: true, allowVarType: true});
-                        if (param.ellipses) {
-                            varType = Type.list(type);
-                        } else if (type.matches(Type.var)) {
-                            varType = (type.data as VarTypeData).varType;
-                        } else {
-                            varType = type;
-                        }
-                    } else {
-                        type = Type.any;
-                        varType = Type.any;
-                    }
-                    let description = commentsToDocumentation(param.attachedComments);
-                    frame.registerVariable({
-                        id: VariableId.get(VariableScope.LINE,param.name.value),
-                        type: varType,
-                        effectiveBeyondPosition: statement.chunk.startPos,
-                        astNode: param,
-                        description,
-                    })
-                    signatureParams.push({
-                        name: param.name.value, 
-                        type: type,
-                        optional: param.optionalMarker != null || (param.ellipses == null && param.defaultValue != null), 
-                        plural: param.ellipses != null,
-                        description,
-                    })
-                }
-            }
-
-            let returnType: Type = Type.void;
-            if (statement.returnType != null) {
-                if (statement.returnType.types.length == 1) {
-                    returnType = this.evaluateExplicitType(statement.returnType.types[0], {reportErrors: true});
-                } else {
-                    returnType = Type.multivalue(statement.returnType.types.map(t => this.evaluateExplicitType(t, {reportErrors: true})), Type.void);
-                }
-            }
-
-            // frame here will be the function's chunk's frame so the parent needs to be accessed 
-            let isProcess = statement.headerType == DFCodeblockName.PROCESS;
-            frame.getRelevantNamespace().addMember(statement.name.value,
-                new FunctionDefinition(statement.name.value)
-                .withAction(isProcess ? actions.get(DFCodeblockName.START_PROCESS)?.dynamic : actions.get(DFCodeblockName.CALL_FUNCTION)?.dynamic)
-                .withDescription(commentsToDocumentation(statement.attachedComments))
-                .withSignatures([{params: signatureParams}])
-                .withReturnType(returnType)
-                .withCompilationBody(isProcess ? COMPILE_START_PROCESS : COMPILE_CALL_FUNCTION)
-                .withASTNode(statement)
-                .withFlags({isProcess,isReferenceable:true})
-            );
+            frame.getRelevantNamespace().addMember(statement.name.value,this.functionStatementToDefinition(statement, frame));
         }
         // repeat counter var
         else if (statement instanceof RepeatStatement && statement.countExpression && statement.chunk) {
@@ -1083,7 +1022,132 @@ export class TypeProcessor {
         return type;
     }
 
-    evaluateExplicitType(expression: TypeExpression, {allowEllipses, allowVarType, reportErrors}: {allowEllipses?: boolean, allowVarType?: boolean, reportErrors?: boolean} = {}): Type {
+    functionStatementToDefinition(statement: FunctionStatement, frame?: EnvironmentFrame): FunctionDefinition {
+        let signatureParams: ParameterSignatureEntry[] = [];
+
+        if (statement.params) {
+            let seenNames: Set<string> = new Set();
+            for (const param of statement.params.elements) {
+                if (seenNames.has(param.name.value)) continue;
+                seenNames.add(param.name.value);
+
+                let type: Type;
+                let varType: Type;
+                if (param.assignedType) {
+                    type = this.evaluateExplicitType(param.assignedType.type, {reportErrors: true, allowVarType: true});
+                    if (param.ellipses) {
+                        varType = Type.list(type);
+                    } else if (type.matches(Type.var)) {
+                        varType = (type.data as VarTypeData).varType;
+                    } else {
+                        varType = type;
+                    }
+                } else {
+                    type = Type.any;
+                    varType = Type.any;
+                }
+                let description = commentsToDocumentation(param.attachedComments);
+                if (frame) frame.registerVariable({
+                    id: VariableId.get(VariableScope.LINE,param.name.value),
+                    type: varType,
+                    effectiveBeyondPosition: statement.chunk.startPos,
+                    astNode: param,
+                    description,
+                })
+                signatureParams.push({
+                    name: param.name.value, 
+                    type: type,
+                    optional: param.optionalMarker != null || (param.ellipses == null && param.defaultValue != null), 
+                    plural: param.ellipses != null,
+                    description,
+                })
+            }
+        }
+
+        let returnType: Type = Type.void;
+        if (statement.returnType != null) {
+            if (statement.returnType.types.length == 1) {
+                returnType = this.evaluateExplicitType(statement.returnType.types[0], {reportErrors: true});
+            } else {
+                returnType = Type.multivalue(statement.returnType.types.map(t => this.evaluateExplicitType(t, {reportErrors: true})), Type.void);
+            }
+        }
+
+        // frame here will be the function's chunk's frame so the parent needs to be accessed 
+        let isProcess = statement.headerType == DFCodeblockName.PROCESS;
+        
+        return (new FunctionDefinition(statement.name.value)
+            .withAction(isProcess ? actions.get(DFCodeblockName.START_PROCESS)?.dynamic : actions.get(DFCodeblockName.CALL_FUNCTION)?.dynamic)
+            .withDescription(commentsToDocumentation(statement.attachedComments))
+            .withSignatures([{params: signatureParams}])
+            .withReturnType(returnType)
+            .withCompilationBody(isProcess ? COMPILE_START_PROCESS : COMPILE_CALL_FUNCTION)
+            .withASTNode(statement)
+            .withFlags({isProcess,isReferenceable:true})
+        );
+    }
+
+    evaluateExplicitNamespaceType(def: NamespaceDefinition, statements: Statement[], reportErrors?: boolean, allowNamespaceMemberValues?: boolean) {
+        for (const statement of statements) {
+            if (statement instanceof NamespaceVariableStatement) {
+                // error handling
+                if (reportErrors) {
+                    if (!statement.type) 
+                        this.reportError(statement,`Namespace variable inside of a type declaration must be explicitly typed.\nTry adding \`: any\` after '${statement.identifier.value}' if this is supposed to be an \`any\` typed variable.`);
+                    if (statement.operator && !allowNamespaceMemberValues)
+                        this.reportError(statement.defaultValue ?? statement.operator,"Namespace variable inside of a type declaration cannot be assigned a default value");
+                    if (def.getMember(statement.identifier.value))
+                        this.reportError(statement.identifier,`Member '${statement.identifier.value}' has already been assigned a type`);
+                }
+                let type = statement.type ? this.evaluateExplicitType(statement.type.type,{reportErrors}) : Type.any;
+    
+                def.addMember(statement.identifier.value,
+                    new NamespaceVariableDefinition(
+                        statement.identifier.value,
+                        type,
+                        commentsToDocumentation(statement.attachedComments)
+                    )
+                )
+            }
+            else if (statement instanceof FunctionStatement) {
+                if (reportErrors && !allowNamespaceMemberValues && !(statement.chunk instanceof MissingExpression)) {
+                    this.reportError(statement.chunk, "Namespace function inside of a type declaration cannot be assigned a default implementation");
+                }
+                let m = this.functionStatementToDefinition(statement);
+                m.flags.isVirtual = true;
+                def.addMember(statement.name.value, m);
+            }
+            else if (statement instanceof NamespaceStatement) {
+                let segments: Token[];
+                if (statement.path instanceof MissingExpression || (segments = [...statement.path.segments()]).length == 0 ) {
+                    if (reportErrors) this.reportError(statement.path, "Expected name (or path) for namespace member");
+                    continue;
+                }
+                if (segments.length != 1) {
+                    if (reportErrors) this.reportError(statement.path, "Namespace path may not traverse more than one level inside a type declaration")
+                    continue;
+                }
+                if (statement.chunk instanceof MissingExpression) {
+                    if (reportErrors) this.reportError(statement.path, "Expected namespace body following namespace name");
+                    continue;
+                }
+
+                let identifier = segments[0].value;
+                if (def.getMember(identifier))
+                    this.reportError(segments[0],`Member '${identifier}' has already been assigned a type`);
+
+                let m = new NamespaceDefinition(identifier)
+                    .withFlags({isVirtual: true, isReferenceable: true});
+                this.evaluateExplicitNamespaceType(m, statement.chunk.statements, reportErrors, allowNamespaceMemberValues);
+                def.addMember(identifier, m);
+            }
+            else {
+                if (reportErrors) this.reportError(statement, "This kind of statement is not allowed here.");
+            }
+        }
+    }
+
+    evaluateExplicitType(expression: TypeExpression, {allowEllipses, allowVarType, allowNamespaceMemberValues, reportErrors}: {allowEllipses?: boolean, allowVarType?: boolean, allowNamespaceMemberValues?: boolean, reportErrors?: boolean} = {}): Type {
         if (!allowEllipses && expression.ellipses){ 
             if (reportErrors) this.reportError(expression.ellipses, `Ellipses are not allowed here`);
         }
@@ -1192,6 +1256,18 @@ export class TypeProcessor {
             def.withReturnType(returnType);
 
             return Type.function(def);
+        }
+        else if (expression.type instanceof NamespaceTypeExpression) {
+            let def = new NamespaceDefinition("<variable namespace>")
+                .withFlags({isVirtual: true, isReferenceable: true});
+
+            if (!(expression.type.chunk instanceof ChunkExpression)) {
+                return Type.namespace(def);
+            }
+
+            this.evaluateExplicitNamespaceType(def, expression.type.chunk.statements, reportErrors, allowNamespaceMemberValues)
+
+            return Type.namespace(def);
         }
 
         let name = expression.type.value;

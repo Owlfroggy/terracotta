@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression, NamespacePathExpression, FunctionTypeExpression } from "../ast/expression.ts";
+import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression, NamespacePathExpression, FunctionTypeExpression, NamespaceTypeExpression } from "../ast/expression.ts";
 import { EventStatement, ExpressionStatement, RepeatStatement, ReturnStatement, SingleKeywordStatement, Statement, FunctionStatement, IfStatement, WhileStatement, ForStatement, DoStatement, AssignmentStatement, PerSelectedStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
 import { Token, TokenType, BindingPower } from "../ast/token.ts";
 import { ErrorPositionMode, ErrorType, TCError, TCNodeError } from "../error/error.ts";
@@ -150,7 +150,8 @@ export class Parser {
             [TokenType.CONTINUE,            this.parseSingleKeywordStatement],
         ]);
         this.namespaceExtraStatementProcessors = [
-            [(token: Token) => (token.type == TokenType.IDENTIFIER && token.value == "var"), this.parseNamespaceVariableStatement]
+            [(token: Token) => (token.type == TokenType.IDENTIFIER && token.value == "var"), this.parseNamespaceVariableStatement],
+            [(token: Token) => (token.type == TokenType.FUNCTION), () => this.parseFunctionStatement(false)]
         ];
     }
 
@@ -302,11 +303,11 @@ export class Parser {
     }
 
     parseTypeExpression = (): TypeExpression | null  => {
-        let [typeToken, typeTokenFound] = this.expect([TokenType.IDENTIFIER, TokenType.OPEN_BRACKET, TokenType.OPEN_CURLY, TokenType.FUNCTION], false);
+        let [typeToken, typeTokenFound] = this.expect([TokenType.IDENTIFIER, TokenType.OPEN_BRACKET, TokenType.OPEN_CURLY, TokenType.FUNCTION, TokenType.NAMESPACE], false);
         if (!typeTokenFound) return null;
 
 
-        let type: Token | ListExpression<TypeExpression> | DictionaryTypeExpression | FunctionTypeExpression;
+        let type: Token | ListExpression<TypeExpression> | DictionaryTypeExpression | FunctionTypeExpression | NamespaceTypeExpression;
         let subType: ListExpression<TypeExpression> | null = null;
         let ellipses: Token | null = null;
         // normal type
@@ -327,8 +328,12 @@ export class Parser {
             type = this.parseDictionaryTypeExpression();
         }
         // function type
-        else {
+        else if (typeToken.type == TokenType.FUNCTION) {
             type = this.parseFunctionTypeExpression();
+        }
+        // namespace type
+        else {
+            type = this.parseNamespaceTypeExpression();
         }
 
         if (this.currentToken().type == TokenType.ELLIPSES) {
@@ -618,6 +623,12 @@ export class Parser {
         return new FunctionTypeExpression(keyword, params, returnTypes);
     }
 
+    parseNamespaceTypeExpression = (): NamespaceTypeExpression => {
+        let keyword = this.consume();
+        let chunk = this.parseChunkExpression(TokenType.OPEN_CURLY, TokenType.CLOSE_CURLY, this.namespaceExtraStatementProcessors);
+        return new NamespaceTypeExpression(keyword,chunk);
+    }
+
     parsePerSelectedExpression = (): PerSelectedExpression => {
         let keyword = this.consume();
         let groupExpression = this.parseGroupExpression(BindingPower.DEFAULT);
@@ -880,7 +891,7 @@ export class Parser {
         return new EventStatement(modifiers, mainKeyword, eventName, chunk);
     }
 
-    parseFunctionStatement = (): FunctionStatement | null => {
+    parseFunctionStatement = (requireChunk: boolean = true): FunctionStatement | null => {
         let keyword = this.consume();
         
         let [name, nameFound] = this.expectOrMissing([TokenType.IDENTIFIER, TokenType.STRING_LITERAL], true);
@@ -889,8 +900,18 @@ export class Parser {
 
         let returnType = this.parseMultiTypeAssignmentExpression(true);
 
-        let [_, openCurlyFound] = this.expect(TokenType.OPEN_CURLY, false);
-        let chunk = openCurlyFound ? this.parseChunkExpression(TokenType.OPEN_CURLY, TokenType.CLOSE_CURLY)! : new MissingExpression(this.currentToken().startPos);
+        let chunkFound = this.currentToken().type == TokenType.OPEN_CURLY;
+        let chunk: ChunkExpression | MissingExpression;
+        if (chunkFound) {
+            chunk = this.parseChunkExpression(TokenType.OPEN_CURLY, TokenType.CLOSE_CURLY)!
+        } else {
+            if (requireChunk) {
+                this.expect(TokenType.OPEN_CURLY);
+            } else {
+                this.expect(TokenType.SEMICOLON);
+            }
+            chunk = new MissingExpression(this.currentToken().startPos);
+        }
 
         return new FunctionStatement(keyword, name, params, returnType, chunk);
     }
