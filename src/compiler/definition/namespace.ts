@@ -2,6 +2,23 @@ import { dirWithoutRelations } from "../../util/debug.ts";
 import { Definition, DefinitionType, TypeStringifiable } from "../definition/base.ts";
 import { FunctionDefinition } from "../definition/function.ts";
 
+interface NamespaceDefinitionFlags {
+	isRoot?: boolean,
+
+	/**
+	 * This should only be true if this namespace exists in a way that can be dynamically 
+	 * accessed at runtime (via %var or some other equivalent method).
+	 * 
+	 * If true, `NamespaceValue`s with this definition will be tangible
+	 */
+	isReferenceable?: boolean,
+    /**
+     * If true, this definition does not reference a known namespace and instead serves as
+     * a type that could be used to access any number of compatible namespaces
+     */
+    isVirtual?: boolean,
+}
+
 export class NamespaceDefinition extends Definition implements TypeStringifiable {
 	members: { [identifier: string]: Definition[]; } = {}
 
@@ -10,6 +27,8 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	processes: { [identifier: string]: FunctionDefinition[] } = {};
 	namespaces: { [identifier: string]: NamespaceDefinition[] } = {};
 
+	flags: NamespaceDefinitionFlags = {};
+
 	constructor(
 		public identifier: string,
 		public nameFunction: FunctionDefinition | null = null
@@ -17,10 +36,24 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 		super(DefinitionType.NAMESPACE);
 	}
 
-	/** CURRENTLY UNIMPLEMENTED!! */
+	/** 
+	 * This also clones all members and thus may be expensive
+	 * 
+	 * NOTE: If there were multiple members under a single key, ONLY the first of those members will make it into the clone!
+	 */
 	clone(): NamespaceDefinition {
-		throw new Error("NamespaceDefinition.clone() is currently unimplemented.")
+		let c = new NamespaceDefinition(this.identifier,this.nameFunction?.clone());
+		c.flags = structuredClone(this.flags);
+		for (const [k, d] of this.iterateMembers()) {
+			c.addMember(k, d.clone());
+		}
+		return c;
 	}
+
+	withFlags(flags: NamespaceDefinitionFlags): this {
+        this.flags = flags;
+        return this;
+    }
 
 	addMembersFromEntries(members: [identifier: string, member: Definition][], cloneAll?: boolean): this {
 		for (const [identifier, member] of members) {
@@ -39,7 +72,7 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	getPath(): string[] {
 		let out: string[] = [];
 		let n: NamespaceDefinition | null = this;
-		while (n != null && n.parent != null) {
+		while (n != null && !n.flags.isRoot) {
 			out.unshift(n.identifier);
 			n = n.parent;
 		}
@@ -52,7 +85,7 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	// TODO(namespaces): investigate whether or not hashes can be used instead of paths here
 	// it would only work with schemaless namespaces but still
 	getPrefix(): string {
-		if (this.parent == null) return "";
+		if (this.flags.isRoot) return "";
 		return "@__TC_NSM_"+this.getStringifiedPath(".")+"_"
 	}
 	addMember(identifier: string, member: Definition) {

@@ -11,7 +11,7 @@ import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessEx
 import { CodeValue, EmptyValue, FunctionValue, ItemValue, MissingValue, MultiValue, NamespaceValue, NumberValue, ParameterValue, LibraryItemValue, StringValue, StyledTextValue, TangibleValue, VariableValue, GameValueValue, BucketVariableValue } from "./codeValue.ts";
 import { TempVarProvider } from "./tempVarProvider.ts";
 import { Operations } from "./operations.ts";
-import { FuncTypeData as FunctionTypeData, Type } from "../typeProcessor/type.ts";
+import { FuncTypeData as FunctionTypeData, NamespaceTypeData, Type } from "../typeProcessor/type.ts";
 import { DFCodeblockName, DFRank, dfTypeToTC, DFValueType, DICT_LENGTH_LIMIT, LIST_LENGTH_LIMIT, STRING_LENGTH_LIMIT, TC_HEADER, tcTypeToDFParamType } from "../df/constants.ts";
 import { CodeOptimizer } from "./optimizer/optimizer.ts";
 import { count, warn } from "node:console";
@@ -778,16 +778,40 @@ export class CodeCompiler {
         mode: "member" | "property", 
         context: ExpressionContext
     ): [CodeValue, CodeBlock[], skipReSetOperation?: boolean] {
+        let tvp = context.perSelectedMode ? this.perSelectedTempVarProvider : this.tempVarProvider;
         let code: CodeBlock[] = [];
+        
+        let accesseeType = accessee.getType(this.env.types);
+        // handle namespace references stored in variables
+        if (accesseeType.matches(Type.namespace)) {
+            if (accessee instanceof VariableValue) {
+                let originalDef = (accesseeType.data as NamespaceTypeData).namespace;
+                let definition = originalDef.clone();
+                definition.flags.isVirtual = true;
+                if (accessee.scope == VariableScope.LINE) {
+                    definition.identifier = `%var(${accessee.name})`;
+                } else {
+                    // work around stupid %var() scope shadowing
+                    // TODO(namespaces): let namespace vars not deal with this crap
+                    let temp = tvp.newTempVar(accesseeType);
+                    code.push(new ActionBlock(DFCodeblockName.SET_VARIABLE,{
+                        action: "=",
+                        args: [temp, accessee]
+                    }));
+                    definition.identifier = `%var(${temp.name})`;
+                }
+                accesseeType = Type.namespace(definition);
+            } else if (!(accessee instanceof NamespaceValue)) {
+                this.reportError(expression,`[INTERNAL COMPILER ERROR] Attempting to access ${accessee.constructor.name} as a namespace.`);
+            }
+        }
+
         if (mode == "member" && accessor instanceof CodeValue && accessor.isTangible()) {
             // multivalue indexing
             if (accessee instanceof MultiValue) {
                 return [accessee.values[(accessor as NumberValue).toNumber() - 1], []];
             }
 
-            let tvp = context.perSelectedMode ? this.perSelectedTempVarProvider : this.tempVarProvider;
-    
-            let accesseeType = accessee.getType(this.env.types);
     
             // list accessing
             if (accesseeType.matches(Type.list)) {
@@ -812,8 +836,6 @@ export class CodeCompiler {
                 return [tempVar, [...code, codeBlock]];
             }
         } else if (mode == "property" && typeof accessor == "string") {
-            let accesseeType = accessee.getType(this.env.types);
-
             let definition = accesseeType.getPropertyDefinition(accessor, this.env.types);
             if (definition instanceof FunctionDefinition) {
                 return [new FunctionValue(definition, accessee.isTangible() ? accessee : undefined, expression), code];
@@ -823,10 +845,10 @@ export class CodeCompiler {
             }
             else if (definition instanceof NamespaceVariableDefinition) {
                 if (definition.parent instanceof NamespaceDefinition) {
-                    return [new VariableValue(definition.parent.getPrefix()+definition.identifier,VariableScope.GLOBAL,definition.type,expression), []];
+                    return [new VariableValue(definition.parent.getPrefix()+definition.identifier,VariableScope.GLOBAL,definition.type,expression), code];
                 } else {
                     this.reportError(expression,`(INTERNAL COMPILER ERROR) Namespace variable definition ${definition.identifier} is not parented to a namespace\n`);
-                    return [new MissingValue(expression), []];
+                    return [new MissingValue(expression), [], true];
                 }
             }
             else if (definition instanceof ValueDefinition) {

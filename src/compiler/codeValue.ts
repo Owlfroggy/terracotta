@@ -109,7 +109,7 @@ export class NamespaceValue extends CodeValue {
         this.type = Type.namespace(namespace);
     }
 
-    isTangible = NEVER_TANGIBLE;
+    isTangible = (): this is TangibleValue => !!this.namespace.flags.isReferenceable;
 
     getType(typeProcessor: TypeProcessor): Type {
         return this.type;
@@ -117,6 +117,24 @@ export class NamespaceValue extends CodeValue {
 
     isCompileTimeConstant(): boolean {
         return false;
+    }
+
+    templateForm() {
+        if (this.isTangible()) {
+            let name = this.namespace.identifier;
+            if (this.namespace.parent) {
+                name = this.namespace.getStringifiedPath(".");
+            }
+            return {
+                "id": "txt",
+                "data": {
+                    "name": name
+                },
+                "version": AD.VERSIONS.txt,
+            };
+        } else {
+            super.templateForm();
+        }
     }
 }
 

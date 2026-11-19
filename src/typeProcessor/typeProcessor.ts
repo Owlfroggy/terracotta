@@ -296,7 +296,7 @@ export class VariableId {
 
 export class TypeProcessor {
     errors: TCError[] = [];
-    globalNamespace: NamespaceDefinition = new NamespaceDefinition("#ROOT", null);
+    globalNamespace: NamespaceDefinition = new NamespaceDefinition("#ROOT", null).withFlags({isRoot: true});
     globalFrame: EnvironmentFrame = new EnvironmentFrame(null,null, this.globalNamespace);
     framesByASTNode: Map<ASTNode, EnvironmentFrame> = new Map();
 
@@ -355,7 +355,9 @@ export class TypeProcessor {
             let candidate = n.getMemberOfType(segment, NamespaceDefinition);
             // create namespace if it doesn't exist yet but could
             if (!candidate) {
-                candidate = new NamespaceDefinition(segment);
+                // if a namespace is being newly created via a namespace statement, it is guaranteed to be
+                // a user-created namespace and therefore is guaranteed to be referencable
+                candidate = new NamespaceDefinition(segment).withFlags({isReferenceable: true});
                 n.addMember(segment, candidate);
             }
             n = candidate;

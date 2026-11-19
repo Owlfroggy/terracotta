@@ -53,7 +53,7 @@ export class Type {
     /** types that variables can store */
     public static assignableTypes: Set<string> = new Set([
         'any', 'num', 'str', 'txt', 'list', 'dict', 'item', 'loc', 'vec', 'pot', 'par', 'snd', 'dialog',
-        'function'
+        'function', 'namespace'
     ])
 
     private static makeTypeConstructor<F extends (...args: any[]) => Type>(typeName: string, subTypeCount: number, constructor: F): TypeConstructor<F> {
