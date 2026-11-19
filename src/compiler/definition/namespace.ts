@@ -1,8 +1,8 @@
 import { dirWithoutRelations } from "../../util/debug.ts";
-import { Definition, DefinitionType } from "../definition/base.ts";
+import { Definition, DefinitionType, TypeStringifiable } from "../definition/base.ts";
 import { FunctionDefinition } from "../definition/function.ts";
 
-export class NamespaceDefinition extends Definition {
+export class NamespaceDefinition extends Definition implements TypeStringifiable {
 	members: { [identifier: string]: Definition[]; } = {}
 
 	// TODO: this pattern should eventually be moved away from
@@ -107,5 +107,20 @@ export class NamespaceDefinition extends Definition {
 
 	isGlobalNamespace(): boolean {
 		return this.parent == null;
+	}
+
+	toTypeString(): string {
+		let output = 'namespace{'
+		for (const [k, m] of this.iterateMembers()) {
+			if (m instanceof FunctionDefinition) {
+				if (m.signatures.length != 1) continue;
+				let params = m.signatures[0].params;
+				output += `function ${k}(${params.map(p => p.type).join(", ")}): ${m.defaultReturnType.toString()}`
+			} else if (m.isTypeStringifiable()) {
+				output += m.toTypeString() + " ";
+			}
+		}
+		output = output.trimEnd()
+		return output+"}";
 	}
 }

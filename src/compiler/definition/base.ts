@@ -12,6 +12,10 @@ export enum DefinitionType {
   NAMESPACE_VARIABLE,
 }
 
+export interface TypeStringifiable {
+  toTypeString(): string
+}
+
 export abstract class Definition {
   parent: NamespaceDefinition | null;
 
@@ -37,6 +41,10 @@ export abstract class Definition {
 
   isNamespaceVariableDefinition(this: Definition): this is NamespaceVariableDefinition {
     return this.definitionType === DefinitionType.NAMESPACE_VARIABLE;
+  }
+
+  isTypeStringifiable(this: Definition): this is TypeStringifiable {
+    return "toTypeString" in this && typeof this.toTypeString == "function";
   }
 
   /** 

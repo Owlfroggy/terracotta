@@ -1,6 +1,6 @@
 import { Definition } from "../compiler/definition/base.ts";
 import type { FunctionDefinition } from "../compiler/definition/function.ts";
-import type { NamespaceDefinition } from "../compiler/definition/namespace.ts";
+import { NamespaceDefinition } from "../compiler/definition/namespace.ts";
 import { canFuncBeMethod, getNamespaceMemberType } from "../compiler/namespace/utils.ts";
 import { TypeProcessor } from "./typeProcessor.ts";
 
@@ -245,10 +245,7 @@ export class Type {
         'function', 0,
         (definition: FunctionDefinition) => {
             let stringify = () => {
-                if (!definition.flags.isReferenceable || definition.signatures.length != 1) 
-                    return 'function';
-                let params = definition.signatures[0].params;
-                return `function(${params.map(p => p.type).join(", ")})[${definition.defaultReturnType.toString()}]`
+                return definition.toTypeString();
             }
 
             function compare(to: Type, comparatorKey: "strictlyMatches" | "isAssignableTo") {
@@ -286,6 +283,9 @@ export class Type {
     public static namespace = this.makeTypeConstructor(
         'namespace', 0,
         (namespace: NamespaceDefinition) => {
+            let stringify = () => {
+                return namespace.toTypeString();
+            }
             let getPropertyType = (m: string) => getNamespaceMemberType(namespace, m)
             let getPropertyDefinition = (m: string) => {
                 let def = namespace.getMember(m);
@@ -298,7 +298,7 @@ export class Type {
                     return !(member?.isPropertyDefinition() && member?.valueExclusive) 
                 });
             let getProperties = () => properties;
-            return new Type('namespace',{getPropertyType, getPropertyDefinition, getProperties, data: {namespace}})
+            return new Type('namespace',{getPropertyType, getPropertyDefinition, getProperties, stringify, data: {namespace}})
         }
     );
 

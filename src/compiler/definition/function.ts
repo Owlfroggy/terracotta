@@ -7,7 +7,7 @@ import type { TypeProcessor } from "../../typeProcessor/typeProcessor.ts";
 import { CodeBlock } from "../codeBlock.ts";
 import { EvaluationContext } from "../codeCompiler.ts";
 import { CodeValue, EmptyValue, TangibleValue } from "../codeValue.ts";
-import { Definition, DefinitionType } from "./base.ts";
+import { Definition, DefinitionType, TypeStringifiable } from "./base.ts";
 
 export interface ParameterSignatureEntry {
     type: Type,
@@ -66,7 +66,7 @@ interface FunctionDefinitionFlags {
     isVirtual?: boolean,
 };
 
-export class FunctionDefinition extends Definition {
+export class FunctionDefinition extends Definition implements TypeStringifiable {
     name: string;
     description?: string;
     signatures: ParameterSignature[] = [];
@@ -156,6 +156,13 @@ export class FunctionDefinition extends Definition {
     withFlags(flags: FunctionDefinitionFlags): this {
         this.flags = flags;
         return this;
+    }
+
+    toTypeString() {
+        if (!this.flags.isReferenceable || this.signatures.length != 1) 
+            return 'function';
+        let params = this.signatures[0].params;
+        return `function(${params.map(p => p.type).join(", ")})[${this.defaultReturnType.toString()}]`
     }
 }
 
