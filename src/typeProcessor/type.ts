@@ -1,5 +1,5 @@
 import { Definition } from "../compiler/definition/base.ts";
-import type { FunctionDefinition } from "../compiler/definition/function.ts";
+import { FunctionDefinition } from "../compiler/definition/function.ts";
 import { NamespaceDefinition } from "../compiler/definition/namespace.ts";
 import { canFuncBeMethod, getNamespaceMemberType } from "../compiler/namespace/utils.ts";
 import { TypeProcessor } from "./typeProcessor.ts";
@@ -298,7 +298,45 @@ export class Type {
                     return !(member?.isPropertyDefinition() && member?.valueExclusive) 
                 });
             let getProperties = () => properties;
-            return new Type('namespace',{getPropertyType, getPropertyDefinition, getProperties, stringify, data: {namespace}})
+
+            function compare(to: Type, comparatorKey: "strictlyMatches" | "isAssignableTo") {
+                if (!to.matches(Type.namespace)) return false;
+                let otherDef = (to.data as NamespaceTypeData).namespace;
+
+                let thisMemberKeys = Object.keys(namespace.members);
+                let otherMemberKeys = Object.keys(otherDef.members);
+
+                if (thisMemberKeys.length != otherMemberKeys.length) return false;
+                
+                for (const key of new Set([...thisMemberKeys, ...otherMemberKeys])) {
+                    let thisMember = namespace.getMember(key);
+                    let otherMember = otherDef.getMember(key);
+                    if (!thisMember || !otherMember) return false;
+                    if (thisMember.constructor != otherMember.constructor) return false;
+                    if (thisMember.isFunctionDefinition() && otherMember.isFunctionDefinition()) {
+                        if (!Type.function(thisMember)[comparatorKey](Type.function(otherMember)))
+                            return false;
+                    } else if (thisMember.isNamespaceDefinition() && otherMember.isNamespaceDefinition()) {
+                        if (!Type.namespace(thisMember)[comparatorKey](Type.namespace(otherMember)))
+                            return false;
+                    } else if (thisMember.isNamespaceVariableDefinition() && otherMember.isNamespaceVariableDefinition()) {
+                        if (!thisMember.type[comparatorKey](otherMember.type))
+                            return false;
+                    } else {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            let strictMatchCallback = (to: Type) => compare(to, "strictlyMatches");
+            let assignabilityCallback = (to: Type) => {
+                if (to.matches(Type.var)) to = (to.data as VarTypeData).varType;
+                if (to.matches(Type.any)) return true;
+                return compare(to, "isAssignableTo");
+            };
+
+            return new Type('namespace',{getPropertyType, getPropertyDefinition, getProperties, strictMatchCallback, assignabilityCallback, stringify, data: {namespace}})
         }
     );
 
