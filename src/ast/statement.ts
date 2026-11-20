@@ -201,6 +201,14 @@ export class NamespaceVariableStatement extends Statement {
     ) {super(keyword.startPos, defaultValue?.endPos ?? operator?.endPos ?? type?.endPos ?? identifier.endPos)}
 }
 
+export class SchemaStatement extends Statement {
+    constructor(
+        public keyword: Token,
+        public colon: Token,
+        public type: TypeExpression,
+    ) {super(keyword.startPos, type.endPos);}
+}
+
 export class ImportStatement extends Statement {
     constructor(
         public keyword: Token,

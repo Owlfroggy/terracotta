@@ -9,6 +9,7 @@ export enum TokenType {
     PROCESS,
     DECLARE,
     NAMESPACE,
+    SCHEMA,
     IMPORT,
 
     CALL,
