@@ -928,6 +928,12 @@ export class TypeProcessor {
      * reports errors for duplicate members
      */
     private validateNamespaces(namespace: NamespaceDefinition) {
+        if (namespace.schemaStatements.length > 1) {
+            for (const s of namespace.schemaStatements) {
+                this.reportError(s,"Schema declared in multiple places");
+            }
+        }
+
         for (const [key, members] of Object.entries(namespace.members)) {
             if (members.length > 1) {
                 for (const m of members) {
