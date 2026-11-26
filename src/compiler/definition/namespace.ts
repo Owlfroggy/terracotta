@@ -1,5 +1,9 @@
+import { ASTNode } from "../../ast/astNode.ts";
+import { NamespaceStatement, SchemaStatement } from "../../ast/statement.ts";
+import { slog } from "../../languageServer/logging.ts";
+import { Type } from "../../typeProcessor/type.ts";
 import { dirWithoutRelations } from "../../util/debug.ts";
-import { Definition, DefinitionType, TypeStringifiable } from "../definition/base.ts";
+import { Definition, DefinitionType, TypeStringifiable, UserDefinable } from "../definition/base.ts";
 import { FunctionDefinition } from "../definition/function.ts";
 
 interface NamespaceDefinitionFlags {
@@ -19,7 +23,7 @@ interface NamespaceDefinitionFlags {
     isVirtual?: boolean,
 }
 
-export class NamespaceDefinition extends Definition implements TypeStringifiable {
+export class NamespaceDefinition extends Definition implements TypeStringifiable, UserDefinable {
 	members: { [identifier: string]: Definition[]; } = {}
 
 	// TODO: this pattern should eventually be moved away from
@@ -28,6 +32,19 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	namespaces: { [identifier: string]: NamespaceDefinition[] } = {};
 
 	flags: NamespaceDefinitionFlags = {};
+
+	/** 
+	 * This will only be set for namespaces that have their schema defined by
+	 * a schema statement that exists as a direct child.
+	 * 
+	 * When trying to get the schema that *applies* to any given namespace, use
+	 * `getSchemaNamespace()` first since that takes ancestors' schema definitions into account
+	 */
+	schema: Type | null;
+	/** All schema statements in the namespace */
+	schemaStatements: SchemaStatement[] = [];
+
+	astNode: ASTNode[] = [];
 
 	constructor(
 		public identifier: string,
@@ -54,6 +71,15 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
         this.flags = flags;
         return this;
     }
+
+	/** 
+	 * NOTE: this ADDs `astNode` to this namespace definition alongside other previously 
+	 * added ast nodes. unlike other definition types, this will NOT replace an existing ast node.
+	 */
+	withASTNode(astNode: ASTNode): this {
+		this.astNode.push(astNode);
+		return this;
+	}
 
 	addMembersFromEntries(members: [identifier: string, member: Definition][], cloneAll?: boolean): this {
 		for (const [identifier, member] of members) {
@@ -130,6 +156,52 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 			}
 		}
 		return undefined;
+	}
+
+	/** 
+	 * If a schema applies to the namespace, returns the ancestor 
+	 * namespace where that schema is defined. Read `.schema` of
+	 * the namespace returned by this function to access the schema
+	 * itself.
+	 * 
+	 * Returns null if no schema applies to this namespace 
+	 */
+	getSchemaNamespace(): (NamespaceDefinition & {schema: Type}) | null {
+		let n: NamespaceDefinition | null = this;
+		while (n && !n.schema) {
+			n = n.parent;
+		}
+		return (n as NamespaceDefinition & {schema: Type}) ?? null;
+	}
+	/** 
+	 * Gets the type that any given member is expected to be
+	 * according to the namespace's defined schema
+	 * 
+	 * If no schema is defined, this will return null
+	 */
+	getSchemaTypeOfMember(memberName: string): Type | null {
+		let pathToTraverse: string[] = [memberName];
+		let schemaNamespace: NamespaceDefinition | null = this;
+		while (schemaNamespace && !schemaNamespace.schema) {
+			pathToTraverse.unshift(schemaNamespace.identifier);
+			schemaNamespace = schemaNamespace.parent;
+		}
+
+		// first level is "automatically" traversed, the schema itself represents the type of the first level
+		pathToTraverse.splice(0,1);
+
+		let schema = schemaNamespace?.schema;
+		if (!schema) return null;
+		
+		// drill down in the schema to get to the part that represents this namespace
+		for (let segment of pathToTraverse) {
+			if (schema?.matches(Type.namespace)) {
+				schema = schema.getMemberType(segment);
+			} else {
+				return null;
+			}
+		}
+		return schema ?? Type.void;
 	}
 
 	*iterateMembers(): Generator<[identifier: string, member: Definition]> {

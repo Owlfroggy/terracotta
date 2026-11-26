@@ -1,3 +1,4 @@
+import { ASTNode } from "../../ast/astNode.ts";
 import type { FunctionDefinition } from "./function.ts";
 import type { NamespaceDefinition } from "./namespace.ts";
 import { NamespaceVariableDefinition } from "./namespaceVariable.ts";
@@ -14,6 +15,11 @@ export enum DefinitionType {
 
 export interface TypeStringifiable {
   toTypeString(): string
+}
+
+export interface UserDefinable {
+  astNode?: ASTNode | ASTNode[];
+  withASTNode(astNode: ASTNode): this
 }
 
 export abstract class Definition {
@@ -45,6 +51,11 @@ export abstract class Definition {
 
   isTypeStringifiable(this: Definition): this is TypeStringifiable {
     return "toTypeString" in this && typeof this.toTypeString == "function";
+  }
+
+  isUserDefinable(this: Definition): this is UserDefinable {
+    // return "astNode" in this && (this.astNode instanceof ASTNode || this.astNode == undefined)
+    return "astNode" in this;
   }
 
   /** 

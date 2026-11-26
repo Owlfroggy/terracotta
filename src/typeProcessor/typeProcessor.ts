@@ -1,6 +1,6 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
 import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, ChunkExpression, DictionaryEntryExpression, DictionaryExpression, DictionaryTypeExpression, Expression, FunctionTypeExpression, GroupExpression, ListExpression, MissingExpression, NamespacePathExpression, NamespaceTypeExpression, SelectionExpression, TypecastExpression, TypeExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
-import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
+import { AssignmentStatement, ExpressionStatement, ForStatement, FunctionStatement, RepeatStatement, PerSelectedStatement, Statement, IfStatement, WhileStatement, DeclareStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement, SchemaStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { ErrorType, TCError, TCNodeError } from "../error/error.ts";
 import { Operations } from "../compiler/operations.ts";
@@ -24,6 +24,7 @@ import { slog } from "../languageServer/logging.ts";
 import { SegmentPCode } from "../pcode/pcode.ts";
 import { stat } from "@std/fs/unstable-stat";
 import { SignatureHelpRequest } from "vscode-languageserver";
+import { getNamespaceMemberType } from "../compiler/namespace/utils.ts";
 
 export enum VariableScope {
     SAVED,
@@ -710,8 +711,21 @@ export class TypeProcessor {
                         statement.identifier.value,
                         type,
                         commentsToDocumentation(statement.attachedComments)
-                    )
+                    ).withASTNode(statement)
                 )
+            }
+            // schema statements 
+            else if (statement instanceof SchemaStatement) {
+                let relevantNamespace = defaultFrame.getRelevantNamespace();
+                if (relevantNamespace.isGlobalNamespace()) {
+                    this.reportError(statement,"Schemas can only be applied to namespaces");
+                    continue;
+                }
+
+                relevantNamespace.schemaStatements.push(statement);
+                if (relevantNamespace.schema) continue;
+
+                relevantNamespace.schema = this.evaluateExplicitType(statement.type,{allowNamespaceMemberValues: true,reportErrors: true});
             }
             // import statements
             else if (statement instanceof ImportStatement) {
@@ -742,7 +756,7 @@ export class TypeProcessor {
                             for (const segment of statement.path.segments()) {
                                 path.push(segment.value);
                             }
-                            subFrame.namespace = this.getOrCreateNamespace(path);
+                            subFrame.namespace = this.getOrCreateNamespace(path).withASTNode(statement);
                         }
                         // these functions need to be called in this order since
                         // `c.statements`'s variables could be influenced by the result of
@@ -820,7 +834,7 @@ export class TypeProcessor {
             this.evaluateImports(frame);
         }
 
-        
+        // solve variables
         let newSolves = -1;
         let hitWall = false;
         // keep going until no more progress is being made, then solve everything in one final pass using available information
@@ -901,6 +915,95 @@ export class TypeProcessor {
         // once this frame's been solved as far as it can go, process child frames
         for (const [astNode, child] of frame.children.entries()) {
             this.evaluationStage(child);
+        }
+
+        // validate namespaces against schemas
+        if (frame == this.globalFrame) {
+            this.validateNamespaces(this.globalNamespace);
+        }
+    }
+
+    /**
+     * Validates namespace members against schemas and
+     * reports errors for duplicate members
+     */
+    private validateNamespaces(namespace: NamespaceDefinition) {
+        for (const [key, members] of Object.entries(namespace.members)) {
+            if (members.length > 1) {
+                for (const m of members) {
+                    if (!(m.isUserDefinable() && m.astNode instanceof ASTNode)) continue;
+                    this.reportError(m.astNode,`Member '${key}' declared in multiple places`);
+                }
+                continue;
+            }
+            let m = members[0];
+
+            let type = getNamespaceMemberType(namespace,key);
+            let expectedType = namespace.getSchemaTypeOfMember(key);
+
+            let errorNodes: ASTNode[] = [];
+            if (m.isNamespaceDefinition()) {
+                // errors should be reported on all namespace nodes that are descendants of this
+                function addDescendants(m: Definition, levelsTraversed: number) {
+                    if (!m.isNamespaceDefinition()) return;
+                    for (const node of m.astNode) {
+                        if (!(node instanceof NamespaceStatement) || !(node.path instanceof NamespacePathExpression)) {
+                            errorNodes.push(node);
+                            continue;
+                        };
+                        // throw error on the relevant part of the path instead of the whole statement
+                        let segments = [...node.path.segments()];
+                        let segmentIndex = segments.length-1-levelsTraversed;
+                        // if segmentIndex < 0, that means the relevant part of the path isn't in this node
+                        // and has been handled by a node that corresponds to a higher up namespace
+                        if (segmentIndex >= 0) 
+                            errorNodes.push(segments[segmentIndex]);
+                    }
+                    for (const childMembers of Object.values(m.members)) {
+                        for (const c of childMembers) {
+                            addDescendants(c,levelsTraversed+1);
+                        }
+                    }
+                }
+                addDescendants(m,0);
+            } else if (m.isUserDefinable() && m.astNode instanceof ASTNode) {
+                errorNodes.push(m.astNode);
+            }
+
+            let missingMemberError: string | undefined;
+            if (m.isNamespaceDefinition() && expectedType?.matches(Type.namespace))  {
+                let missingMemberKeys = (
+                    new Set(Object.keys((expectedType.data as NamespaceTypeData).namespace.members))
+                    .difference(new Set(Object.keys(m.members)))
+                );
+                if (missingMemberKeys.size > 0) {
+                    missingMemberError = (
+                        "The following members are missing from this namespace but are required its schema:\n"+
+                        [...missingMemberKeys.values().map(k => `- '${k}': ${expectedType.getMemberType(k)}`)].sort().join("\n")
+                    );
+                }
+            }
+
+            let shouldContinue = true;
+            for (const errorNode of errorNodes) {
+                if (expectedType && !type.isAssignableTo(expectedType)) {
+                    if (expectedType.matches(Type.namespace) && !type.matches(Type.namespace)) {
+                        shouldContinue = false;
+                        this.reportError(errorNode, `This namespace can only contain sub-namespaces`);
+                        shouldContinue = false;
+                    } else if (expectedType.matches(Type.void)) {
+                        this.reportError(errorNode, `Member named '${key}' is not allowed in this namespace`);
+                    } else if (!type.matches(Type.namespace)) {
+                        shouldContinue = false;
+                        this.reportError(errorNode, `Expected type '${expectedType}' for member '${key}', got '${type}'`);
+                    }
+                }
+                if (missingMemberError) this.reportError(errorNode, missingMemberError);
+            }
+
+            if (shouldContinue && m.isNamespaceDefinition()) {
+                this.validateNamespaces(m);
+            }
         }
     }
 
@@ -1106,7 +1209,7 @@ export class TypeProcessor {
                         statement.identifier.value,
                         type,
                         commentsToDocumentation(statement.attachedComments)
-                    )
+                    ).withASTNode(statement)
                 )
             }
             else if (statement instanceof FunctionStatement) {
@@ -1140,6 +1243,9 @@ export class TypeProcessor {
                     .withFlags({isVirtual: true, isReferenceable: true});
                 this.evaluateExplicitNamespaceType(m, statement.chunk.statements, reportErrors, allowNamespaceMemberValues);
                 def.addMember(identifier, m);
+            }
+            else if (statement instanceof SchemaStatement) {
+                if (reportErrors) this.reportError(statement, "Namespace types currently cannot define schemas");
             }
             else {
                 if (reportErrors) this.reportError(statement, "This kind of statement is not allowed here.");

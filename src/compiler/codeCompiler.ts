@@ -1,5 +1,5 @@
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement } from "../ast/statement.ts";
+import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement, SchemaStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { isVariableEntry, TypeProcessor, VariableScope } from "../typeProcessor/typeProcessor.ts";
 import { getOrCreateDictLayer, getOrCreateMapLayer, ps, tcParseNumber, toNameCase, upperFirst } from "../util/utils.ts";
@@ -209,6 +209,7 @@ export class CodeCompiler {
         for (const s of statements) {
             let lineEntry: CodeLineEntry;
             let envFrame = this.env.types.getNodeFrame(s);
+            let relevantNamespace = envFrame.getRelevantNamespace();
 
             if (s instanceof EventStatement) {
                 let headerType: HeaderType = DFCodeblockName[TokenType[s.type.type]];
@@ -414,7 +415,6 @@ export class CodeCompiler {
             }
             else if (s instanceof NamespaceVariableStatement) {
                 if (s.defaultValue) {
-                    let relevantNamespace = envFrame.getRelevantNamespace();
                     let member = relevantNamespace?.getMember(s.identifier.value);
                     if (relevantNamespace.isGlobalNamespace() || !member) {
                         // error will have already been reported by the type processor
@@ -423,6 +423,10 @@ export class CodeCompiler {
                     namespaceMembersToInit.push([member,s.defaultValue])
                 }
                 continue; // TODO(namespaces): initialize default value if it's present
+            }
+            else if (s instanceof SchemaStatement) {
+                // schema statements only do work in the type processor
+                continue;
             }
             else {
                 this.reportError(s, "This kind of statement can only be placed in an event, function, or process");

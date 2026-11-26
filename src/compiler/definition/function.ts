@@ -7,7 +7,7 @@ import type { TypeProcessor } from "../../typeProcessor/typeProcessor.ts";
 import { CodeBlock } from "../codeBlock.ts";
 import { EvaluationContext } from "../codeCompiler.ts";
 import { CodeValue, EmptyValue, TangibleValue } from "../codeValue.ts";
-import { Definition, DefinitionType, TypeStringifiable } from "./base.ts";
+import { Definition, DefinitionType, TypeStringifiable, UserDefinable } from "./base.ts";
 
 export interface ParameterSignatureEntry {
     type: Type,
@@ -66,7 +66,7 @@ interface FunctionDefinitionFlags {
     isVirtual?: boolean,
 };
 
-export class FunctionDefinition extends Definition implements TypeStringifiable {
+export class FunctionDefinition extends Definition implements TypeStringifiable, UserDefinable {
     name: string;
     description?: string;
     signatures: ParameterSignature[] = [];

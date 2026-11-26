@@ -292,6 +292,19 @@ export class Type {
                 if (def?.isPropertyDefinition() && def.valueExclusive) return null;
                 return def ?? null;
             }
+
+            let getMemberType = (m?: string | number) => {
+                if (typeof m == "number") return Type.void;
+                if (namespace.schema) {
+                    return namespace.getSchemaTypeOfMember("");
+                } else {
+                    if (m == undefined) return Type.void;
+                    return getPropertyType(m);
+                }
+                return Type.void;
+            }
+            // TODO(namespaces): getMemberDefinition()
+
             let properties = Object.keys(namespace.members)
                 .filter(k => {
                     let member = namespace.getMember(k);
@@ -336,7 +349,7 @@ export class Type {
                 return compare(to, "isAssignableTo");
             };
 
-            return new Type('namespace',{getPropertyType, getPropertyDefinition, getProperties, strictMatchCallback, assignabilityCallback, stringify, data: {namespace}})
+            return new Type('namespace',{getMemberType, getPropertyType, getPropertyDefinition, getProperties, strictMatchCallback, assignabilityCallback, stringify, data: {namespace}})
         }
     );
 
