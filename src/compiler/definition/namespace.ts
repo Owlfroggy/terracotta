@@ -143,6 +143,11 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 		}
 	}
 
+	// TODO(namespaces): update uses of getMember() and `in` that could instead be using this
+	hasMember(identifier: string): boolean {
+		return identifier in this.members;
+	}
+
 	getMember(identifier: string): Definition | undefined {
 		return this.members[identifier]?.[0];
 	}
@@ -202,6 +207,17 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 			}
 		}
 		return schema ?? Type.void;
+	}
+
+	/**
+	 * Gets the schema type that applies to this namespace, taking into account
+	 * schemas defined in ancestor namespaces
+	 * 
+	 * If no schema is defined, this will return null
+	 */
+	getSchemaType() {
+		if (!this.parent) return null;
+		return this.parent.getSchemaTypeOfMember(this.identifier);
 	}
 
 	*iterateMembers(): Generator<[identifier: string, member: Definition]> {

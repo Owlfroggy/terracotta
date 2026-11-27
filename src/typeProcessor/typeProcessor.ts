@@ -816,12 +816,49 @@ export class TypeProcessor {
         }
     }
 
+    /**
+     * Auto-inserts missing members that have default values in a schema
+     * and infers types for vars that have a default value but no explicit type
+     */
+    applyNamespaceDefaults(namespace: NamespaceDefinition) {
+        let schema = namespace.getSchemaType();
+
+        // add in all missing members
+        if (schema?.matches(Type.namespace)) {
+            let def = (schema.data as NamespaceTypeData).namespace;
+            for (const [key, member] of def.iterateMembers()) {
+                if (!(
+                    // conditions under which members can be auto-inserted
+                    member.isNamespaceVariableDefinition() && member.astNode?.defaultValue
+                )) continue;
+                if (namespace.hasMember(key)) continue;
+                let newMember = member.clone();
+                if (newMember.isFunctionDefinition() || newMember.isNamespaceDefinition()) 
+                    newMember.flags.isVirtual = false;
+                namespace.addMember(key, newMember);
+            }
+        }
+
+        // type inference & recurse
+        for (const [key, m] of namespace.iterateMembers()) {            
+            if (m.isNamespaceVariableDefinition()) {
+                let astNode = m.astNode;
+                if (!astNode) continue;
+                if (!astNode.type && astNode.defaultValue) {
+                    m.type = this.evaluateExpression(astNode.defaultValue);
+                }
+            } else if (m.isNamespaceDefinition()) {
+                this.applyNamespaceDefaults(m);
+            }
+        }
+    }
+
     // TODO(namespaces): clean this up a lil
     evaluationStage(frame: EnvironmentFrame = this.globalFrame) {
         this.expressionTypeCache.clear();
 
-        // if this is the global frame, auto-import builtin namespaces
         if (frame == this.globalFrame) {
+            // auto-import builtin namespaces
             // TODO: change how this is done?
             for (const ident of Object.keys(BUILTIN_NAMESPACE_DEFAULT_STATES)) {
                 let member = this.globalNamespace.getMember(ident);
@@ -832,6 +869,10 @@ export class TypeProcessor {
             
             // resolve all imports before touching variables
             this.evaluateImports(frame);
+
+            // since namespace vars default values cant reference any other variables,
+            // its fine to generate their types from the expressions before the wider type environment has been solved
+            this.applyNamespaceDefaults(this.globalNamespace);   
         }
 
         // solve variables
