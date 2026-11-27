@@ -109,7 +109,6 @@ export class FunctionDefinition extends Definition implements TypeStringifiable,
         c.flags = structuredClone(this.flags);
         c.action = this.action;
         c.deprecationMessage = this.deprecationMessage;
-        c.astNode = this.astNode;
         c.autocompleteSortPrefix = this.autocompleteSortPrefix;
         c.specialBehaviorKey = this.specialBehaviorKey;
         return c;

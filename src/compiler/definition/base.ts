@@ -61,7 +61,7 @@ export abstract class Definition {
   /** 
    * Creates a copy of this Definition that is its own distinct object
    * 
-   * The copy will have its parent set to `null`
+   * The copy will have its parent set to `null` and will not have any attached AST nodes.
    */
   abstract clone(): Definition
 }
