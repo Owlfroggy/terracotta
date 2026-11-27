@@ -11,7 +11,7 @@ import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessEx
 import { CodeValue, EmptyValue, FunctionValue, ItemValue, MissingValue, MultiValue, NamespaceValue, NumberValue, ParameterValue, LibraryItemValue, StringValue, StyledTextValue, TangibleValue, VariableValue, GameValueValue, BucketVariableValue } from "./codeValue.ts";
 import { TempVarProvider } from "./tempVarProvider.ts";
 import { Operations } from "./operations.ts";
-import { FuncTypeData as FunctionTypeData, NamespaceTypeData, Type } from "../typeProcessor/type.ts";
+import { FuncTypeData as FunctionTypeData, FuncTypeData, NamespaceTypeData, Type } from "../typeProcessor/type.ts";
 import { DFCodeblockName, DFRank, dfTypeToTC, DFValueType, DICT_LENGTH_LIMIT, LIST_LENGTH_LIMIT, STRING_LENGTH_LIMIT, TC_HEADER, tcTypeToDFParamType } from "../df/constants.ts";
 import { CodeOptimizer } from "./optimizer/optimizer.ts";
 import { count, warn } from "node:console";
@@ -734,6 +734,22 @@ export class CodeCompiler {
                     );
                     return false;
                 }
+            } else if (accesseeType.matches(Type.namespace)) {
+                let namespace = (accesseeType.data as NamespaceTypeData).namespace;
+                if (!namespace.schema) {
+                    this.reportError(
+                        expression.propertyName,
+                        `Namespaces without schemas cannot be dynamically accessed`,
+                    );
+                    return false;
+                }
+                if (!accessorType.matches(Type.str)) {
+                    this.reportError(
+                        expression.propertyName,
+                        `Type '${accessorType.name}' cannot be used to access namespace members, only strings are allowed as keys`
+                    );
+                    return false;
+                }
             } else {
                 this.reportError(
                     expression.propertyName,
@@ -838,6 +854,38 @@ export class CodeCompiler {
                 })
     
                 return [tempVar, [...code, codeBlock]];
+            }
+            // namespace accessing
+            else if (accesseeType.matches(Type.namespace)) {
+                let namespace = (accesseeType.data as NamespaceTypeData).namespace;
+
+                let name: string;
+                if (accessor instanceof StringValue) {
+                    name = accessor.toString();
+                } else if (accessor instanceof VariableValue) {
+                    // TODO(namespaces): handle scope shadowing
+                    name = `%var(${typeof accessor.name == "string" ? accessor.name : accessor.name.join("")})`;
+                } else {
+                    this.reportError(accessor.astNode ?? expression, `Cannot use ${accessor.constructor.name} as an accessor on a namespace`);
+                    return [new MissingValue(expression), []];
+                }
+                let memberType = accesseeType.getMemberType(accessor instanceof StringValue ? name : undefined);
+
+                if (memberType.matches(Type.function)) {
+                    let d = (memberType.data as FuncTypeData).definition;
+                    d = d.clone();
+                    d.parent = namespace;
+                    d.name = name;
+                    return [new FunctionValue(d), code, true];
+                } else if (memberType.matches(Type.namespace)) {
+                    let d = (memberType.data as NamespaceTypeData).namespace;
+                    d = d.clone();
+                    d.parent = namespace;
+                    d.identifier = name;
+                    return [new NamespaceValue(d), code, true];
+                } else {
+                    return [new VariableValue(namespace.getPrefix()+name,VariableScope.GLOBAL,memberType), code, true];
+                }
             }
         } else if (mode == "property" && typeof accessor == "string") {
             let definition = accesseeType.getPropertyDefinition(accessor, this.env.types);

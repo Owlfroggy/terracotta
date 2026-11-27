@@ -303,7 +303,6 @@ export class Type {
                 }
                 return Type.void;
             }
-            // TODO(namespaces): getMemberDefinition()
 
             let properties = Object.keys(namespace.members)
                 .filter(k => {
