@@ -994,15 +994,16 @@ export class TypeProcessor {
             for (const errorNode of errorNodes) {
                 if (expectedType && !type.isAssignableTo(expectedType)) {
                     if (expectedType.matches(Type.namespace) && !type.matches(Type.namespace)) {
-                        shouldContinue = false;
                         this.reportError(errorNode, `This namespace can only contain sub-namespaces`);
-                        shouldContinue = false;
                     } else if (expectedType.matches(Type.void)) {
                         this.reportError(errorNode, `Member named '${key}' is not allowed in this namespace`);
-                    } else if (!type.matches(Type.namespace)) {
-                        shouldContinue = false;
+                    } else if (type.matches(Type.namespace)) {
+                        if (!expectedType.matches(Type.namespace))
+                            this.reportError(errorNode, `Sub-namespaces are not allowed here`);
+                    } else {
                         this.reportError(errorNode, `Expected type '${expectedType}' for member '${key}', got '${type}'`);
                     }
+                    // shouldContinue = false;
                 }
                 if (missingMemberError) this.reportError(errorNode, missingMemberError);
             }
