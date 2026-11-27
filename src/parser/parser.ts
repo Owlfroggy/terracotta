@@ -62,6 +62,8 @@ export class Parser {
             [TokenType.BANG,            {bp: BindingPower.PREFIX,   processor: this.parseUnaryPrefixExpression}],
             [TokenType.BW_NOT,          {bp: BindingPower.PREFIX,   processor: this.parseUnaryPrefixExpression}],
             [TokenType.PBW_NOT,         {bp: BindingPower.PREFIX,   processor: this.parseUnaryPrefixExpression}],
+
+            [TokenType.NAMESPACE,       {bp: BindingPower.ATOM,     processor: this.parseKeywordAsIdentifier}],
         ]);
         this.tokenLEDProperties = new Map<TokenType, LEDProcessingProperties>([
             [TokenType.EQUALS,          {bp: BindingPower.ASSIGN,   processor: this.parseBinaryExpression}],
@@ -269,6 +271,17 @@ export class Parser {
             comments.push(this.consume());
         }
         return comments;
+    }
+
+    /** 
+     * Like `parseAtomicExpression()`, but it will accept keywords and turn them into identifiers
+     * 
+     * NOTE: this modifies the token in-place 
+     */
+    parseKeywordAsIdentifier = (): AtomicExpression | MissingExpression => {
+        let token = this.currentToken();
+        if (token.isKeyword()) token.convertToIdentifier();
+        return this.parseAtomicExpression();
     }
 
     parseAtomicExpression = (): AtomicExpression | MissingExpression => {
@@ -813,7 +826,8 @@ export class Parser {
         return new NamespaceVariableStatement(keyword, identifier, type, operator, defaultValue);
     }
 
-    parseNamespaceStatement = (): NamespaceStatement => {
+    parseNamespaceStatement = (): NamespaceStatement | null => {
+        if (this.lookAhead(1).type == TokenType.DOT) return null;
         let keyword = this.consume();
         let path = this.parseNamespacePathExpression([TokenType.OPEN_CURLY]);
 
