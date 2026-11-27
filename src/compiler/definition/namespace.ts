@@ -44,7 +44,7 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	/** All schema statements in the namespace */
 	schemaStatements: SchemaStatement[] = [];
 
-	astNode: ASTNode[] = [];
+	astNode: NamespaceStatement[] = [];
 
 	constructor(
 		public identifier: string,
@@ -76,7 +76,7 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	 * NOTE: this ADDs `astNode` to this namespace definition alongside other previously 
 	 * added ast nodes. unlike other definition types, this will NOT replace an existing ast node.
 	 */
-	withASTNode(astNode: ASTNode): this {
+	withASTNode(astNode: NamespaceStatement): this {
 		this.astNode.push(astNode);
 		return this;
 	}

@@ -4,7 +4,7 @@ import { Type } from "../../typeProcessor/type.ts";
 import { Definition, DefinitionType, TypeStringifiable, UserDefinable } from "./base.ts";
 
 export class NamespaceVariableDefinition extends Definition implements TypeStringifiable, UserDefinable {
-    astNode?: ASTNode | undefined;
+    astNode?: NamespaceVariableStatement | undefined;
 
     constructor(
         public identifier: string,
