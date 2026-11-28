@@ -205,6 +205,6 @@ export const tcTypeToDFParamType: {[tcTypeName: string]: string} = {
     "any": "any",
     "dialog": "dialog",
 
-    "function": "str",
-    "namespace": "str",
+    "function": "txt",
+    "namespace": "txt",
 }
