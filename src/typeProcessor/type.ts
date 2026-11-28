@@ -315,16 +315,21 @@ export class Type {
                 if (!to.matches(Type.namespace)) return false;
                 let otherDef = (to.data as NamespaceTypeData).namespace;
 
+                // for namespaces to be compatible, they either both have a schema
+                // or both don't have a schema
+                if (!!namespace.schema != !!otherDef.schema) return false;
+                if (namespace.schema && !namespace.schema[comparatorKey](otherDef.schema!)) return false;
+
                 let thisMemberKeys = Object.keys(namespace.members);
                 let otherMemberKeys = Object.keys(otherDef.members);
 
-                if (thisMemberKeys.length != otherMemberKeys.length) return false;
+                if (!namespace.schema && thisMemberKeys.length != otherMemberKeys.length) return false;
                 
-                for (const key of new Set([...thisMemberKeys, ...otherMemberKeys])) {
+                let keysToCheck = namespace.schema ? otherMemberKeys : new Set([...thisMemberKeys, ...otherMemberKeys]);
+                for (const key of keysToCheck) {
                     let thisMember = namespace.getMember(key);
                     let otherMember = otherDef.getMember(key);
                     if (!thisMember || !otherMember) return false;
-                    if (thisMember.constructor != otherMember.constructor) return false;
                     if (thisMember.isFunctionDefinition() && otherMember.isFunctionDefinition()) {
                         if (!Type.function(thisMember)[comparatorKey](Type.function(otherMember)))
                             return false;

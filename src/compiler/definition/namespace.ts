@@ -54,13 +54,16 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	}
 
 	/** 
-	 * This also clones all members and thus may be expensive
+	 * This also clones all members and thus may be expensive.
+	 * 
+	 * This does NOT clone any definitions used inside the schema type; the clone will reference the same definitions as the old
 	 * 
 	 * NOTE: If there were multiple members under a single key, ONLY the first of those members will make it into the clone!
 	 */
 	clone(): NamespaceDefinition {
 		let c = new NamespaceDefinition(this.identifier,this.nameFunction?.clone());
 		c.flags = structuredClone(this.flags);
+		c.schema = this.schema;
 		for (const [k, d] of this.iterateMembers()) {
 			c.addMember(k, d.clone());
 		}
@@ -236,6 +239,7 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 			displayName = ` ${this.identifier}`;
 		}
 		let output = `namespace${displayName}{`
+		if (this.schema) output += `schema: ${this.schema?.toString()}; `;
 		for (const [k, m] of this.iterateMembers()) {
 			if (m instanceof FunctionDefinition) {
 				if (m.signatures.length != 1) continue;

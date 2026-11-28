@@ -1293,7 +1293,8 @@ export class TypeProcessor {
                 def.addMember(identifier, m);
             }
             else if (statement instanceof SchemaStatement) {
-                if (reportErrors) this.reportError(statement, "Namespace types currently cannot define schemas");
+                def.schema = this.evaluateExplicitType(statement.type,{reportErrors: true});
+                def.schemaStatements.push(statement);
             }
             else {
                 if (reportErrors) this.reportError(statement, "This kind of statement is not allowed here.");
