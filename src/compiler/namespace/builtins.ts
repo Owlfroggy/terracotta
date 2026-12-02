@@ -352,14 +352,9 @@ export function generateTagSpecifiedActionHook(
 }
 
 export function generateConditionHook(functionName: string, codeblock: DFCodeblockName, actionDFName: string, target: TargetType = TargetType.UNSET): ConditionDefinition {
-    let def = ConditionDefinition.convertFunctionDefinition(
-        generateActionHook(functionName, codeblock, actionDFName, target, false) as ConditionDefinition,
-        (args, namedArgs, ctx, callNode, extraInfo) => {
-            let [item, code] = def.compileIf(args, namedArgs, ctx, callNode, extraInfo);
-            return expressionizeIfBlock(code, ctx);
-        }
+    return ConditionDefinition.convertFunctionDefinition(
+        generateActionHook(functionName, codeblock, actionDFName, target, false),
     );
-    return def
 }
 
 function codeblockActionEntries(block: DFCodeblockName, target: TargetType, generator: typeof generateActionHook | typeof generateConditionHook = generateActionHook): [string, FunctionDefinition][] {

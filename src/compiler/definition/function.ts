@@ -4,6 +4,7 @@ import { FunctionStatement } from "../../ast/statement.ts";
 import { Action } from "../../df/actiondump.ts";
 import { Type } from "../../typeProcessor/type.ts";
 import type { TypeProcessor } from "../../typeProcessor/typeProcessor.ts";
+import { expressionizeIfBlock } from "../../util/utils.ts";
 import { CodeBlock } from "../codeBlock.ts";
 import { EvaluationContext } from "../codeCompiler.ts";
 import { CodeValue, EmptyValue, TangibleValue } from "../codeValue.ts";
@@ -173,8 +174,20 @@ export class ConditionDefinition extends FunctionDefinition {
     /** Should always return an EmptyValue */
     compileIf: FunctionCompilationBody;
 
-    /** `def` will be modified in-place!! */
-    static convertFunctionDefinition(def: FunctionDefinition, expressionizedCompileBody: FunctionCompilationBody): ConditionDefinition {
+    /** 
+     * `def`'s compile body should compile to something that ends with an if block (no brackets) and returns an empty value
+     * 
+     * `def` will be modified in-place!! 
+     * 
+     * Omit `expressionizedCompileBody()` for default behavior that converts most conditions
+     */
+    static convertFunctionDefinition(
+        def: FunctionDefinition, 
+        expressionizedCompileBody: FunctionCompilationBody = (args, namedArgs, ctx, callNode, extraInfo) => {
+            let [item, code] = (def as ConditionDefinition).compileIf(args, namedArgs, ctx, callNode, extraInfo);
+            return expressionizeIfBlock(code, ctx);
+        }
+    ): ConditionDefinition {
         Object.setPrototypeOf(def, ConditionDefinition.prototype)
         const casted = def as unknown as ConditionDefinition;
         casted.compileIf = casted.compile;
