@@ -105,6 +105,8 @@ export type CodeLineEntry = {
 export class CodeCompiler {
     codeLines: Map<HeaderType, {[name: string]: CodeLineEntry}> = new Map();
     errors: TCError[] = [];
+    /** Namespaces whose keys have been requested by user-facing code */
+    namespacesToKeyGen: Set<NamespaceDefinition> = new Set();
 
     readonly tempVarProvider = new TempVarProvider();
     readonly perSelectedTempVarProvider = new TempVarProvider("%uuid");
@@ -192,6 +194,52 @@ export class CodeCompiler {
             }));
             return temp;
         }
+    }
+
+    /**
+	 * Returns the NamespaceDefinition represented by `val`, taking into account
+	 * the fact that `val` may be a variable dynamically pointing to a namespace
+	 * 
+	 * This may need to generate some code blocks in order to disambiguate variable scopes.
+	 * Codeblocks generated for this purpose will be added onto the end of `codeLineToModify()`.
+     * 
+     * `astNode` is used to report errors.
+	 * 
+	 * Returns null and reports an error if `val` cannot represent a namespace
+	 */
+	// TODO(namespaces): use this where possible
+	namespaceDefFromCodeValue(val: CodeValue, codeLineToModify: CodeBlock[], tvp: TempVarProvider, astNode: ASTNode): NamespaceDefinition | null {
+		let type = val.getType(this.env.types);
+		if (val instanceof NamespaceValue) {
+			return val.namespace;
+		} 
+		if (!type.matches(Type.namespace)) {
+            this.reportError(astNode, `Type '${type.toString()}' cannot be accessed as a namespace`, val)
+            return null;
+        }
+		if (val instanceof VariableValue) {
+			let originalDef = (type.data as NamespaceTypeData).namespace;
+			let definition = originalDef.clone();
+			definition.flags.isVirtual = true;
+			definition.identifier = `%var(${this.getPCodeSafeVar(val,codeLineToModify,tvp).name})`;
+            return definition;
+		} else {
+            this.reportError(astNode, `${val.constructor.name} cannot be accessed as a namespace.`)
+            return null;
+        }
+	}
+
+    /** 
+     * Returns the list variable representing a namespace's key list. 
+     * 
+     * Always use this method as opposed to trying to reference the variable directly, since 
+     * this notifies the compiler to generate the relevant key lists (where they otherwise might be omitted)
+     * 
+     * `astNode` will be assigned to the output variable value
+     */
+    getNamespaceKeys(namespace: NamespaceDefinition, astNode?: ASTNode): VariableValue {
+        this.namespacesToKeyGen.add(namespace);
+        return new VariableValue(`@__TC_NSK_${namespace.getStringifiedPath()}`,VariableScope.GLOBAL,Type.list(Type.str),astNode);
     }
 
     shadowingCheck(node: VariableExpression | Token, thingString: string = "Variable") {
@@ -508,9 +556,10 @@ export class CodeCompiler {
         return [args, namedArgs, argCode];
     }
 
-    compileListContents(tempVar: VariableValue, contents: TangibleValue[]): CodeBlock[] {
+    /** List will be stored into `variable` */
+    compileListContents(variable: VariableValue, contents: TangibleValue[]): CodeBlock[] {
         let code: CodeBlock[] = [];
-        let currentChest: TangibleValue[] = [tempVar];
+        let currentChest: TangibleValue[] = [variable];
         let createBlockAdded = false;
 
         function pushCurrentChest() {
@@ -520,7 +569,7 @@ export class CodeCompiler {
                 args: [...currentChest]
             }));
             if (!createBlockAdded) createBlockAdded = true;
-            currentChest = [tempVar]; 
+            currentChest = [variable]; 
         }
 
         for (const element of contents) {
@@ -813,15 +862,8 @@ export class CodeCompiler {
         let accesseeType = accessee.getType(this.env.types);
         // handle namespace references stored in variables
         if (accesseeType.matches(Type.namespace)) {
-            if (accessee instanceof VariableValue) {
-                let originalDef = (accesseeType.data as NamespaceTypeData).namespace;
-                let definition = originalDef.clone();
-                definition.flags.isVirtual = true;
-                definition.identifier = `%var(${this.getPCodeSafeVar(accessee,code,tvp)})`;
-                accesseeType = Type.namespace(definition);
-            } else if (!(accessee instanceof NamespaceValue)) {
-                this.reportError(expression,`[INTERNAL COMPILER ERROR] Attempting to access ${accessee.constructor.name} as a namespace.`);
-            }
+            let varSpecificDefinition = this.namespaceDefFromCodeValue(accessee, code, tvp, expression);
+            if (varSpecificDefinition) accesseeType = Type.namespace(varSpecificDefinition);
         }
 
         if (mode == "member" && accessor instanceof CodeValue && accessor.isTangible()) {
@@ -2115,12 +2157,22 @@ export class CodeCompiler {
         })]);
     }
 
-    initNamespaceVars(namespaceInitCode: CodeBlock[], namespace: NamespaceDefinition) {
+    /**
+     * Initializes default values of namespace variables and namespace member/key lists
+     */
+    initNamespaceStuff(namespaceInitCode: CodeBlock[], namespace: NamespaceDefinition) {
+        // TOOD(namespaces): use this.namespacesToKeyGen to only produce key lists for 
+        // namespaces whose keys are accessed in the user's project code
+        let shouldGenerateKeys = namespace.flags.isReferenceable;
+
+        let keys: StringValue[] = [];
         for (const [key, member] of namespace.iterateMembers()) {
+            if (shouldGenerateKeys) keys.push(new StringValue(key));
             if (member.isNamespaceDefinition()) {
-                this.initNamespaceVars(namespaceInitCode, member);
+                this.initNamespaceStuff(namespaceInitCode, member);
                 continue;
             }
+
             if (!member.isNamespaceVariableDefinition()) continue;
             if (!member.parent) continue;
             
@@ -2166,14 +2218,20 @@ export class CodeCompiler {
                 ]
             }))
         }
+
+        if (shouldGenerateKeys) {
+            let variable = new VariableValue(`@__TC_NSK_${namespace.getStringifiedPath()}`,VariableScope.GLOBAL);
+            namespaceInitCode.push(...this.compileListContents(variable, keys))
+        }
     }
 
     compile({outputFormat, splitToLength = -1}: {outputFormat: "GZIP" | "DFONLINE", splitToLength?: number}) {
         let declarationsToCompile = this.processLineDeclarations(this.ast);
+        this.namespacesToKeyGen = new Set();
 
-        // init namespace variables
+        // init namespace variables & keys
         let namespaceInitCode: CodeBlock[] = [];
-        this.initNamespaceVars(namespaceInitCode, this.env.types.globalNamespace);
+        this.initNamespaceStuff(namespaceInitCode, this.env.types.globalNamespace);
         this.getLineEntry(DFCodeblockName.GAME_EVENT,"PlotStartup").code.push(namespaceInitCode);
 
         // compile functions and events

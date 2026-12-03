@@ -18,6 +18,7 @@ import { ValueDefinition } from "../definition/value.ts";
 import { PropertyDefinition } from "../definition/property.ts";
 import { Definition } from "../definition/base.ts";
 import { NamespaceDefinition } from "../definition/namespace.ts";
+import { NAMESPACE_REFLECTION_METHODS } from "./namespaceReflectionMethods.ts";
 
 function isGVEventValue(gameValue?: AD.GameValue) {
     if (!gameValue) return false;
@@ -664,6 +665,7 @@ BUILTIN_NAMESPACE_DEFAULT_STATES.dict = {members: typeActionMembers('dict')};
 BUILTIN_NAMESPACE_DEFAULT_STATES.dialog = {members: typeActionMembers('dialog')};
 
 BUILTIN_NAMESPACE_DEFAULT_STATES.bvar = {members: typeActionMembers('bvar'), nameFunction: BVAR_CONSTRUCTOR};
+BUILTIN_NAMESPACE_DEFAULT_STATES.namespace = {members: NAMESPACE_REFLECTION_METHODS};
 
 export const REPEAT_ACTIONS: {[tcName: string]: {def: FunctionDefinition, returnType: Type}} = {
     range:      {def: generateActionHook('range', DFCodeblockName.REPEAT, " Range "),   returnType: Type.num},

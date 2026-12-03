@@ -1,8 +1,11 @@
 import { ASTNode } from "../../ast/astNode.ts";
 import { NamespaceStatement, SchemaStatement } from "../../ast/statement.ts";
 import { slog } from "../../languageServer/logging.ts";
-import { Type } from "../../typeProcessor/type.ts";
+import { NamespaceTypeData, Type } from "../../typeProcessor/type.ts";
+import { TypeProcessor } from "../../typeProcessor/typeProcessor.ts";
 import { dirWithoutRelations } from "../../util/debug.ts";
+import { CodeBlock } from "../codeBlock.ts";
+import { CodeValue, NamespaceValue, VariableValue } from "../codeValue.ts";
 import { Definition, DefinitionType, TypeStringifiable, UserDefinable } from "../definition/base.ts";
 import { FunctionDefinition } from "../definition/function.ts";
 
