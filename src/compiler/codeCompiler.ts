@@ -174,6 +174,26 @@ export class CodeCompiler {
         return new VariableValue(varName, VariableScope.GLOBAL, Type.item);
     }
 
+    /**
+     * If `variable` cannot be safely used in pcodes without risk of being shadowed,
+     * this will extract it to a temp var that can safely be used in pcodes
+     * 
+     * The code block needed to do this will be added onto the end of `codeLineToModify`.
+     */
+    getPCodeSafeVar(variable: VariableValue, codeLineToModify: CodeBlock[], tvp: TempVarProvider): VariableValue {
+        // TODO(namespaces): allow namespace vars to be used in pcodes 
+        if (variable.scope == VariableScope.LINE) {
+            return variable;
+        } else {
+            let temp = tvp.newTempVar(variable.getType(this.env.types));
+            codeLineToModify.push(new ActionBlock(DFCodeblockName.SET_VARIABLE,{
+                action: "=",
+                args: [temp, variable]
+            }));
+            return temp;
+        }
+    }
+
     shadowingCheck(node: VariableExpression | Token, thingString: string = "Variable") {
         let name = node instanceof VariableExpression ? node.name : node;
         if (name.type == TokenType.IDENTIFIER) {
@@ -797,18 +817,7 @@ export class CodeCompiler {
                 let originalDef = (accesseeType.data as NamespaceTypeData).namespace;
                 let definition = originalDef.clone();
                 definition.flags.isVirtual = true;
-                if (accessee.scope == VariableScope.LINE) {
-                    definition.identifier = `%var(${accessee.name})`;
-                } else {
-                    // work around stupid %var() scope shadowing
-                    // TODO(namespaces): let namespace vars not deal with this crap
-                    let temp = tvp.newTempVar(accesseeType);
-                    code.push(new ActionBlock(DFCodeblockName.SET_VARIABLE,{
-                        action: "=",
-                        args: [temp, accessee]
-                    }));
-                    definition.identifier = `%var(${temp.name})`;
-                }
+                definition.identifier = `%var(${this.getPCodeSafeVar(accessee,code,tvp)})`;
                 accesseeType = Type.namespace(definition);
             } else if (!(accessee instanceof NamespaceValue)) {
                 this.reportError(expression,`[INTERNAL COMPILER ERROR] Attempting to access ${accessee.constructor.name} as a namespace.`);
@@ -999,19 +1008,7 @@ export class CodeCompiler {
                     methodCallOf = callee.methodCallOf;
                 } else if (callee instanceof VariableValue) {
                     definition = definition.clone();
-
-                    if (callee.scope == VariableScope.LINE) {
-                        definition.name = `%var(${callee.name})`;
-                    } else {
-                        // work around stupid %var() scope shadowing
-                        // TODO(namespaces): let namespace vars not deal with this crap
-                        let temp = tvp.newTempVar(calleeType);
-                        preCode.push(new ActionBlock(DFCodeblockName.SET_VARIABLE,{
-                            action: "=",
-                            args: [temp, callee]
-                        }));
-                        definition.name = `%var(${temp.name})`;
-                    }
+                    definition.name = `%var(${this.getPCodeSafeVar(callee, preCode, tvp).name})`
                 } else {
                     // TODO(namespaces): investigate this edge case
                     this.reportError(e.callee,`[INTERNAL COMPILER ERROR] Calling function on ${callee.constructor.name}?`)

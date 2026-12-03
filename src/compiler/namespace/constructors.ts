@@ -45,6 +45,8 @@ function evaluateConstOrBlockTemplates(
     return [latestValue, code]
 }
 
+// TODO(namespaces): move this into the compiler, make sure it uses the new getPCodeSafeVar() function, and see if this should be used
+// in places where the pcode safe var function is being used rn (in order to better support casting strings to namespace/func types)
 function getValueInlineString(v: CodeValue, code: CodeBlock[], relevantASTNode: ASTNode, ctx: EvaluationContext): string {
     let nameToAdd: string;
     if (v instanceof StringValue) {
