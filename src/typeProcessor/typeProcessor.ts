@@ -816,21 +816,48 @@ export class TypeProcessor {
         }
     }
 
+
+    // cache containing namespaces which have been verified
+    // as being able to be (or not being able to be) auto-inserted. 
+    private autoInsertableNamespaces: Map<Definition, boolean> = new Map();
+
     /**
      * Auto-inserts missing members that have default values in a schema
      * and infers types for vars that have a default value but no explicit type
      */
     applyNamespaceDefaults(namespace: NamespaceDefinition) {
+        if (namespace == this.globalNamespace) this.autoInsertableNamespaces.clear();
         let schema = namespace.getSchemaType();
+        
+        const isDefAutoInsertable = (def: Definition): boolean => {
+            let isAutoInsertable = false;
+            if (def.isNamespaceVariableDefinition() && def.astNode?.defaultValue) {
+                isAutoInsertable = true;
+            } else if (def.isNamespaceDefinition()) {
+                if (this.autoInsertableNamespaces.has(def)) {
+                    return this.autoInsertableNamespaces.get(def)!;
+                }
+                isAutoInsertable = true;
+                // only auto insert a namespace of all of its descendants are auto-insertable
+                // cuz if there are missing required descendants u want the error to be reported
+                // at the highest up missing namespace
+                for (const [key, member] of def.iterateMembers()) {
+                    if (!isDefAutoInsertable(member)) {
+                        isAutoInsertable = false;
+                        break;
+                    }
+                }
+                this.autoInsertableNamespaces.set(def, isAutoInsertable)
+            }
+
+            return isAutoInsertable;
+        }
 
         // add in all missing members
         if (schema?.matches(Type.namespace)) {
             let def = (schema.data as NamespaceTypeData).namespace;
             for (const [key, member] of def.iterateMembers()) {
-                if (!(
-                    // conditions under which members can be auto-inserted
-                    member.isNamespaceVariableDefinition() && member.astNode?.defaultValue
-                )) continue;
+                if (!isDefAutoInsertable(member)) continue;
                 if (namespace.hasMember(key)) continue;
                 let newMember = member.clone();
                 if (newMember.isFunctionDefinition() || newMember.isNamespaceDefinition()) 
