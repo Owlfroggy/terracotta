@@ -8,7 +8,7 @@ import * as fflate from "fflate";
 import * as AD from "../df/actiondump.ts";
 import { ErrorType, TCError, TCNodeError, TCNodePCodeError, TCStandaloneError } from "../error/error.ts";
 import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, CallOrStartExpression, ChunkExpression, DictionaryExpression, Expression, GroupExpression, ListExpression, MissingExpression, PerSelectedExpression, SelectionExpression, TypecastExpression, UnaryPrefixExpression, VariableExpression } from "../ast/expression.ts";
-import { CodeValue, EmptyValue, FunctionValue, ItemValue, MissingValue, MultiValue, NamespaceValue, NumberValue, ParameterValue, LibraryItemValue, StringValue, StyledTextValue, TangibleValue, VariableValue, GameValueValue, BucketVariableValue } from "./codeValue.ts";
+import { CodeValue, EmptyValue, FunctionValue, ItemValue, MissingValue, MultiValue, NamespaceValue, NumberValue, ParameterValue, LibraryItemValue, StringValue, StyledTextValue, TangibleValue, VariableValue, GameValueValue, BucketVariableValue, ALWAYS_TANGIBLE } from "./codeValue.ts";
 import { TempVarProvider } from "./tempVarProvider.ts";
 import { Operations } from "./operations.ts";
 import { FuncTypeData as FunctionTypeData, FuncTypeData, NamespaceTypeData, Type } from "../typeProcessor/type.ts";
@@ -208,23 +208,23 @@ export class CodeCompiler {
 	 * Returns null and reports an error if `val` cannot represent a namespace
 	 */
 	// TODO(namespaces): use this where possible
-	namespaceDefFromCodeValue(val: CodeValue, codeLineToModify: CodeBlock[], tvp: TempVarProvider, astNode: ASTNode): NamespaceDefinition | null {
+	namespaceDefFromCodeValue(val: CodeValue, codeLineToModify: CodeBlock[], tvp: TempVarProvider, astNode?: ASTNode): NamespaceDefinition | null {
 		let type = val.getType(this.env.types);
 		if (val instanceof NamespaceValue) {
 			return val.namespace;
 		} 
 		if (!type.matches(Type.namespace)) {
-            this.reportError(astNode, `Type '${type.toString()}' cannot be accessed as a namespace`, val)
+            if (astNode) this.reportError(astNode, `Type '${type.toString()}' cannot be accessed as a namespace`, val)
             return null;
         }
 		if (val instanceof VariableValue) {
-			let originalDef = (type.data as NamespaceTypeData).namespace;
+            let originalDef = (type.data as NamespaceTypeData).namespace;
 			let definition = originalDef.clone();
 			definition.flags.isVirtual = true;
 			definition.identifier = `%var(${this.getPCodeSafeVar(val,codeLineToModify,tvp).name})`;
             return definition;
 		} else {
-            this.reportError(astNode, `${val.constructor.name} cannot be accessed as a namespace.`)
+            if (astNode) this.reportError(astNode, `${val.constructor.name} cannot be accessed as a namespace.`)
             return null;
         }
 	}
@@ -861,6 +861,7 @@ export class CodeCompiler {
         
         let accesseeType = accessee.getType(this.env.types);
         // handle namespace references stored in variables
+        // TODO(namespaces): deduplicate this code and figure out where its actually supposed to live
         if (accesseeType.matches(Type.namespace)) {
             let varSpecificDefinition = this.namespaceDefFromCodeValue(accessee, code, tvp, expression);
             if (varSpecificDefinition) accesseeType = Type.namespace(varSpecificDefinition);
@@ -963,6 +964,13 @@ export class CodeCompiler {
         exprContext: ExpressionContext,
     ): CodeBlock[] {
         let accesseeType = accessee.getType(this.env.types);
+        // handle namespace references stored in variables
+        // TODO(namespaces): deduplicate this code and figure out where its actually supposed to live
+        if (accesseeType.matches(Type.namespace)) {
+            let varSpecificDefinition = this.namespaceDefFromCodeValue(accessee, [], exprContext.perSelectedMode ? this.perSelectedTempVarProvider : this.tempVarProvider);
+            if (varSpecificDefinition) accesseeType = Type.namespace(varSpecificDefinition);
+        }
+
         if (mode == "member" && accessor instanceof CodeValue && accessor.isTangible() &&  accessee.isTangible()) {
             if (accesseeType.matches(Type.list)) {
                 return [new ActionBlock(DFCodeblockName.SET_VARIABLE,{
