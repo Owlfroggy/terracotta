@@ -853,16 +853,38 @@ export class TypeProcessor {
             return isAutoInsertable;
         }
 
-        // add in all missing members
+        // add in all missing members and apply schemas inherited from ancestors
         if (schema?.matches(Type.namespace)) {
             let def = (schema.data as NamespaceTypeData).namespace;
             for (const [key, member] of def.iterateMembers()) {
-                if (!isDefAutoInsertable(member)) continue;
-                if (namespace.hasMember(key)) continue;
-                let newMember = member.clone();
-                if (newMember.isFunctionDefinition() || newMember.isNamespaceDefinition()) 
-                    newMember.flags.isVirtual = false;
-                namespace.addMember(key, newMember);
+                // schema validation & inheritence
+                if (namespace.hasMember(key)) {
+                    if (!member.isNamespaceDefinition()) continue;
+                    let existingMember = namespace.getMember(key);
+                    if (!existingMember?.isNamespaceDefinition()) continue;
+                    let expectedSchema = member.schema;
+                    if (!expectedSchema) continue;
+                    // error for incompatible schema
+                    else if (existingMember.schema) {
+                        if (!existingMember.schema.isAssignableTo(expectedSchema)) {
+                            for (const astNode of existingMember.schemaStatements) {
+                                this.reportError(astNode, `Type '${existingMember.schema}' is not assignable to type '${expectedSchema}'`);
+                            }
+                        }
+                    } 
+                    // inherit the correct schema if none is defined
+                    else {
+                        existingMember.schema = expectedSchema;
+                    }
+                } 
+                // auto insertion if the member doesnt exist
+                else { 
+                    if (!isDefAutoInsertable(member)) continue;
+                    let newMember = member.clone();
+                    if (newMember.isFunctionDefinition() || newMember.isNamespaceDefinition()) 
+                        newMember.flags.isVirtual = false;
+                    namespace.addMember(key, newMember);
+                }
             }
         }
 
