@@ -959,6 +959,7 @@ export class CodeCompiler {
         accessee: CodeValue, 
         /** Pass in a TangibleValue for member access and a string for property access */
         accessor: TangibleValue | string, 
+        assigneeExpr: Expression,
         value: TangibleValue, 
         mode: "member" | "property",
         exprContext: ExpressionContext,
@@ -981,6 +982,12 @@ export class CodeCompiler {
                 return [new ActionBlock(DFCodeblockName.SET_VARIABLE,{
                     action: "SetDictValue",
                     args: [accessee,accessor,value]
+                })];
+            } else if (accesseeType.matches(Type.namespace)) {
+                let [variable, extraCode] = this.compileSingleAccessGet(accessee, accessor, assigneeExpr as AccessExpression | BracketedAccessExpression, "member", exprContext);
+                return [...extraCode, new ActionBlock(DFCodeblockName.SET_VARIABLE,{
+                    action: "=",
+                    args: [variable as TangibleValue, value]
                 })];
             }
         } else if (mode == "property" && typeof accessor == "string") {
@@ -1695,7 +1702,7 @@ export class CodeCompiler {
                         // TODO(namespaces): this HAS to have ramifications
                         if (!skipReSetOperation) {
                             if (child.isTangible()) {
-                                code.push(...this.compileSingleAccessSet(currentAccessee,accessor,child,path[pathIndex].accessMode,exprContext));
+                                code.push(...this.compileSingleAccessSet(currentAccessee,accessor,assigneeExpr,child,path[pathIndex].accessMode,exprContext));
                             } else {
                                 this.reportError(
                                     path[pathIndex]?.expr.accessee ?? child.astNode ?? assigneeExpr,
@@ -1819,7 +1826,7 @@ export class CodeCompiler {
                         }
                         // otherwise do the type-specific behavior
                         else {
-                            code.push(...this.compileSingleAccessSet(currentAccessee,accessor,val,path[pathIndex].accessMode,exprContext))
+                            code.push(...this.compileSingleAccessSet(currentAccessee,accessor,assigneeExpr,val,path[pathIndex].accessMode,exprContext))
                         }
                     }
                 }
