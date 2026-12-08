@@ -13,6 +13,12 @@ interface NamespaceDefinitionFlags {
 	isRoot?: boolean,
 
 	/**
+	 * Will be true for the special namespace definition used in namespace types which
+	 * take in any type of namespace e.g. `namespace` without any `{}`
+	 */
+	acceptsAnything?: boolean,
+
+	/**
 	 * This should only be true if this namespace exists in a way that can be dynamically 
 	 * accessed at runtime (via %var or some other equivalent method).
 	 * 
@@ -27,6 +33,8 @@ interface NamespaceDefinitionFlags {
 }
 
 export class NamespaceDefinition extends Definition implements TypeStringifiable, UserDefinable {
+	static ACCEPTS_ANYTHING: NamespaceDefinition = new NamespaceDefinition("<internal namespace>").withFlags({acceptsAnything: true, isReferenceable: true, isVirtual: true});
+
 	members: { [identifier: string]: Definition[]; } = {}
 
 	// TODO: this pattern should eventually be moved away from

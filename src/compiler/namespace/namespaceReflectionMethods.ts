@@ -6,17 +6,12 @@ import { EmptyValue, MissingValue } from "../codeValue.ts";
 import { ConditionDefinition, FunctionDefinition } from "../definition/function.ts";
 import { NamespaceDefinition } from "../definition/namespace.ts";
 
-
-// TODO(namespaces): let u get keys of namespaces that dont have a schema
-const anythingWithSchema = new NamespaceDefinition("<internal virtual namespace>");
-anythingWithSchema.schema = Type.any;
-
 // const PLURAL = "plural";
 export const NAMESPACE_REFLECTION_METHODS: [identifier: string, def: FunctionDefinition][] = [
     // getMembers(ns: namespace)
     ["getMembers", new FunctionDefinition("getMembers")
         .withSignatures([{
-            params: [{name: "ns", type: Type.namespace(anythingWithSchema), optional: false, plural: false}]
+            params: [{name: "ns", type: Type.namespace(NamespaceDefinition.ACCEPTS_ANYTHING), optional: false, plural: false}]
         }])
         .withReturnType(Type.list(Type.str))
         .withDescription("Returns the names of all members in `ns`")
@@ -37,7 +32,7 @@ export const NAMESPACE_REFLECTION_METHODS: [identifier: string, def: FunctionDef
     ["hasMember", ConditionDefinition.convertFunctionDefinition(new FunctionDefinition("hasMember")
         .withSignatures([{
             params: [
-                {name: "ns", type: Type.namespace(anythingWithSchema), optional: false, plural: false},
+                {name: "ns", type: Type.namespace(NamespaceDefinition.ACCEPTS_ANYTHING), optional: false, plural: false},
                 {name: "member", type: Type.str, optional: false, plural: false},
             ]
         }])

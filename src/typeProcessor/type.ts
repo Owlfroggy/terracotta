@@ -314,6 +314,7 @@ export class Type {
             function compare(to: Type, comparatorKey: "strictlyMatches" | "isAssignableTo") {
                 if (!to.matches(Type.namespace)) return false;
                 let otherDef = (to.data as NamespaceTypeData).namespace;
+                if (otherDef.flags.acceptsAnything) return true;
 
                 // for namespaces to be compatible, they either both have a schema
                 // or both don't have a schema
