@@ -852,7 +852,7 @@ export class CodeCompiler {
         accessee: CodeValue, 
         /** Pass in a TangibleValue for member access and a string for property access */
         accessor: TangibleValue | string, 
-        expression: AccessExpression | BracketedAccessExpression, 
+        expression: Expression, 
         mode: "member" | "property", 
         context: ExpressionContext
     ): [CodeValue, CodeBlock[], skipReSetOperation?: boolean] {
@@ -2096,27 +2096,54 @@ export class CodeCompiler {
             else {
                 let [iteratorValue, iteratorValueCode] = this.compileExpression(iteratorExpr, exprContext);
                 code.push(...iteratorValueCode);
+
+                let iteratorValueType = iteratorValue.getType(this.env.types);
                 
                 // iterate over lists
-                if (iteratorValue.getType(this.env.types).matches(Type.list) && iteratorValue.isTangible()) { 
+                if (iteratorValueType.matches(Type.list) && iteratorValue.isTangible()) { 
                     code.push(new ActionBlock(DFCodeblockName.REPEAT, {
                         action: "ForEach",
                         args: [...varValues, iteratorValue]
                     }));
                 }
                 // iterate over dicts
-                else if (iteratorValue.getType(this.env.types).matches(Type.dict) && iteratorValue.isTangible()) {
+                else if (iteratorValueType.matches(Type.dict) && iteratorValue.isTangible()) {
                     expectedVars = 2;
                     code.push(new ActionBlock(DFCodeblockName.REPEAT, {
                         action: "ForEachEntry",
                         args: [...varValues, iteratorValue]
                     }));
                 }
+                else if (iteratorValueType.matches(Type.namespace)) {
+                    let namespace = (iteratorValueType.data as NamespaceTypeData).namespace;
+                    if (!iteratorValue.isTangible() || !namespace.flags.isReferenceable) {
+                        this.reportError(iteratorExpr,`This namespace cannot be iterated over`,iteratorValue);
+                    } else if (!namespace.schema) {
+                        this.reportError(iteratorExpr, `Only namespaces with schemas can be iterated over.`,iteratorValue);
+                    } else {
+                        code.push(new ActionBlock(DFCodeblockName.REPEAT, {
+                            action: "ForEach",
+                            args: [varValues[0], this.getNamespaceKeys(namespace)]
+                        }));
+                        if (s.variableList.elementStartPositions.length > 1) {
+                            expectedVars = 2;
+                            let [val, accessCode] = this.compileSingleAccessGet(iteratorValue,varValues[0],iteratorExpr,"member",exprContext);
+                            if (val.isTangible()) {
+                                innerStatements?.unshift(...accessCode, new ActionBlock(DFCodeblockName.SET_VARIABLE,{
+                                    action: "=",
+                                    args: [varValues[1], val]
+                                }))
+                            } else {
+                                this.reportError(iteratorExpr, `This namespace cannot be iterated over using two variabes (cannot access non-tangible ${val.constructor.name})`)
+                            }
+                        }
+                    }
+                }
                 // error for uniterable type     (is uniterable a word?? probably moreso than initerable)
                 else {
                     this.reportError(
                         iteratorExpr,
-                        `Cannot iterate over type '${iteratorValue.getType(this.env.types).name}'`,
+                        `Cannot iterate over type '${iteratorValueType.name}'`,
                         iteratorValue
                     );
                     return [];
