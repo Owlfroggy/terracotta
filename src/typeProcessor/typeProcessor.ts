@@ -1342,7 +1342,7 @@ export class TypeProcessor {
                 def.addMember(identifier, m);
             }
             else if (statement instanceof SchemaStatement) {
-                def.schema = this.evaluateExplicitType(statement.type,{reportErrors: true});
+                def.schema = this.evaluateExplicitType(statement.type,{reportErrors: true, allowNamespaceMemberValues: true});
                 def.schemaStatements.push(statement);
             }
             else {
