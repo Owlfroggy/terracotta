@@ -856,6 +856,9 @@ export class TypeProcessor {
         // add in all missing members and apply schemas inherited from ancestors
         if (schema?.matches(Type.namespace)) {
             let def = (schema.data as NamespaceTypeData).namespace;
+            // before this namespace can be processed, its schema needs to be processed first
+            this.applyNamespaceDefaults(def);
+
             for (const [key, member] of def.iterateMembers()) {
                 // schema validation & inheritence
                 if (namespace.hasMember(key)) {
