@@ -904,8 +904,7 @@ export class CodeCompiler {
                 if (accessor instanceof StringValue) {
                     name = accessor.toString();
                 } else if (accessor instanceof VariableValue) {
-                    // TODO(namespaces): handle scope shadowing
-                    name = `%var(${typeof accessor.name == "string" ? accessor.name : accessor.name.join("")})`;
+                    name = `%var(${this.getPCodeSafeVar(accessor,code,tvp).nameString()})`;
                 } else {
                     this.reportError(accessor.astNode ?? expression, `Cannot use ${accessor.constructor.name} as an accessor on a namespace`);
                     return [new MissingValue(expression), []];

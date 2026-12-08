@@ -625,6 +625,14 @@ export class VariableValue extends CodeValue {
         return VariableId.get(this.scope,this.name.toString());;
     }
 
+    /**
+     * Returns the stringified form of this variable's name, taking into account
+     * the possibility that it might need to stringify pcodes.
+     */
+    nameString(): string {
+        return typeof this.name == "string" ? this.name : this.name.join("");
+    }
+
     getType(typeProcessor: TypeProcessor): Type {
         if (this.explicitType) return this.explicitType;
         if (!this.astNode) return Type.unknown;
