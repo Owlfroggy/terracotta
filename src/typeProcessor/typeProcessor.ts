@@ -1022,6 +1022,9 @@ export class TypeProcessor {
             for (const s of namespace.schemaStatements) {
                 this.reportError(s,"Schema declared in multiple places");
             }
+        } else if (namespace.schemaStatements.length == 1 && namespace.schema && namespace.schema.matches(Type.namespace)) {
+            let schema = (namespace.schema.data as NamespaceTypeData).namespace;
+            this.validateNamespaces(schema);
         }
 
         for (const [key, members] of Object.entries(namespace.members)) {
@@ -1043,17 +1046,19 @@ export class TypeProcessor {
                 function addDescendants(m: Definition, levelsTraversed: number) {
                     if (!m.isNamespaceDefinition()) return;
                     for (const node of m.astNode) {
-                        if (!(node instanceof NamespaceStatement) || !(node.path instanceof NamespacePathExpression)) {
+                        if (node instanceof NamespaceStatement && node.path instanceof NamespacePathExpression) {
+                            // throw error on the relevant part of the path instead of the whole statement
+                            let segments = [...node.path.segments()];
+                            let segmentIndex = segments.length-1-levelsTraversed;
+                            // if segmentIndex < 0, that means the relevant part of the path isn't in this node
+                            // and has been handled by a node that corresponds to a higher up namespace
+                            if (segmentIndex >= 0) 
+                                errorNodes.push(segments[segmentIndex]);
+                        } else if (node instanceof NamespaceTypeExpression) {
+                            errorNodes.push(node.keyword);
+                        } else {
                             errorNodes.push(node);
-                            continue;
-                        };
-                        // throw error on the relevant part of the path instead of the whole statement
-                        let segments = [...node.path.segments()];
-                        let segmentIndex = segments.length-1-levelsTraversed;
-                        // if segmentIndex < 0, that means the relevant part of the path isn't in this node
-                        // and has been handled by a node that corresponds to a higher up namespace
-                        if (segmentIndex >= 0) 
-                            errorNodes.push(segments[segmentIndex]);
+                        }
                     }
                     for (const childMembers of Object.values(m.members)) {
                         for (const c of childMembers) {
@@ -1074,7 +1079,7 @@ export class TypeProcessor {
                 );
                 if (missingMemberKeys.size > 0) {
                     missingMemberError = (
-                        "The following members are missing from this namespace but are required its schema:\n"+
+                        "The following members are missing from this namespace but are required by its schema:\n"+
                         [...missingMemberKeys.values().map(k => `- '${k}': ${expectedType.getMemberType(k)}`)].sort().join("\n")
                     );
                 }
@@ -1337,7 +1342,8 @@ export class TypeProcessor {
                     this.reportError(segments[0],`Member '${identifier}' has already been assigned a type`);
 
                 let m = new NamespaceDefinition(identifier)
-                    .withFlags({isVirtual: true, isReferenceable: true});
+                    .withFlags({isVirtual: true, isReferenceable: true})
+                    .withASTNode(statement);
                 this.evaluateExplicitNamespaceType(m, statement.chunk.statements, reportErrors, allowNamespaceMemberValues);
                 def.addMember(identifier, m);
             }
@@ -1463,7 +1469,8 @@ export class TypeProcessor {
         }
         else if (expression.type instanceof NamespaceTypeExpression) {
             let def = new NamespaceDefinition("<variable namespace>")
-                .withFlags({isVirtual: true, isReferenceable: true});
+                .withFlags({isVirtual: true, isReferenceable: true})
+                .withASTNode(expression.type);
 
             if (!(expression.type.chunk instanceof ChunkExpression)) {
                 return Type.namespace(def);

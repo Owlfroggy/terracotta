@@ -1,4 +1,5 @@
 import { ASTNode } from "../../ast/astNode.ts";
+import { NamespaceTypeExpression } from "../../ast/expression.ts";
 import { NamespaceStatement, SchemaStatement } from "../../ast/statement.ts";
 import { slog } from "../../languageServer/logging.ts";
 import { NamespaceTypeData, Type } from "../../typeProcessor/type.ts";
@@ -55,7 +56,7 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	/** All schema statements in the namespace */
 	schemaStatements: SchemaStatement[] = [];
 
-	astNode: NamespaceStatement[] = [];
+	astNode: (NamespaceStatement | NamespaceTypeExpression)[] = [];
 
 	constructor(
 		public identifier: string,
@@ -90,7 +91,7 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 	 * NOTE: this ADDs `astNode` to this namespace definition alongside other previously 
 	 * added ast nodes. unlike other definition types, this will NOT replace an existing ast node.
 	 */
-	withASTNode(astNode: NamespaceStatement): this {
+	withASTNode(astNode: NamespaceStatement | NamespaceTypeExpression): this {
 		this.astNode.push(astNode);
 		return this;
 	}
