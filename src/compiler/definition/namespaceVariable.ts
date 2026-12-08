@@ -15,7 +15,9 @@ export class NamespaceVariableDefinition extends Definition implements TypeStrin
     }
 
     clone(): NamespaceVariableDefinition {
-        return new NamespaceVariableDefinition(this.identifier, this.type);
+        // TODO(namespaces): when default value is made into a proper part of the def, 
+        // ast node should not be cloned here anymore. cloning ast node is a bandaid fix!!
+        return new NamespaceVariableDefinition(this.identifier, this.type).withASTNode(this.astNode!);
     }
 
     withASTNode(astNode: NamespaceVariableStatement): this {
