@@ -159,10 +159,12 @@ export class FunctionDefinition extends Definition implements TypeStringifiable,
     }
 
     toTypeString() {
+        let keyword = this.flags.isProcess ? "process" : "function";
         if (!this.flags.isReferenceable || this.signatures.length != 1) 
-            return 'function';
+            return keyword;
         let params = this.signatures[0].params;
-        return `function(${params.map(p => p.type).join(", ")})[${this.defaultReturnType.toString()}]`
+        let returnTypeString = this.flags.isProcess ? "" : `[${this.defaultReturnType.toString()}]`;
+        return `${keyword}(${params.map(p => p.type).join(", ")})${returnTypeString}`
     }
 }
 

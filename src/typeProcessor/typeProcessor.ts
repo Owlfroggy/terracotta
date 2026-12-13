@@ -1428,8 +1428,9 @@ export class TypeProcessor {
             return Type.dict(genericType ?? Type.void,elementTypes,elementDescriptions);
         }
         else if (expression.type instanceof FunctionTypeExpression) {
-            let def = new FunctionDefinition("<variable function>")
-                .withFlags({isVirtual: true, isReferenceable: true})
+            let isProcess = expression.type.isProcess();
+            let def = new FunctionDefinition(`<variable ${isProcess ? 'process' : 'function'}>`)
+                .withFlags({isVirtual: true, isReferenceable: true, isProcess})
                 .withCompilationBody(COMPILE_CALL_FUNCTION);
 
             // parameters
@@ -1466,7 +1467,12 @@ export class TypeProcessor {
                     Type.void
                 );
             }
-            def.withReturnType(returnType);
+
+            if (!isProcess) {
+                def.withReturnType(returnType);
+            } else if (returnType != Type.void) {
+                this.reportError(returnTypeExpr ?? expression, "Processes cannot have return types");
+            }
 
             return Type.function(def);
         }

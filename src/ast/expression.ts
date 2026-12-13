@@ -206,12 +206,19 @@ export class DictionaryTypeExpression<T extends Expression = Expression> extends
     ) {super(opener.startPos, closer.endPos);}
 }
 
+/**
+ * Note: this also handles process types (`keyword` will be TokenType.PROCESS if this is a process type)
+ */
 export class FunctionTypeExpression extends Expression {
     constructor(
         public keyword: Token,
         public parameters: ListExpression<TypeExpression> | null,
         public returnType: ListExpression<TypeExpression> | null,
     ) { super(keyword.startPos, returnType?.endPos ?? parameters?.endPos ?? keyword.endPos) }
+
+    isProcess(): boolean {
+        return this.keyword.type == TokenType.PROCESS;
+    }
 }
 
 export class NamespaceTypeExpression extends Expression {

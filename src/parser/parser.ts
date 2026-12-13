@@ -317,7 +317,7 @@ export class Parser {
     }
 
     parseTypeExpression = (): TypeExpression | null  => {
-        let [typeToken, typeTokenFound] = this.expect([TokenType.IDENTIFIER, TokenType.OPEN_BRACKET, TokenType.OPEN_CURLY, TokenType.FUNCTION, TokenType.NAMESPACE], false);
+        let [typeToken, typeTokenFound] = this.expect([TokenType.IDENTIFIER, TokenType.OPEN_BRACKET, TokenType.OPEN_CURLY, TokenType.FUNCTION, TokenType.PROCESS, TokenType.NAMESPACE], false);
         if (!typeTokenFound) return null;
 
 
@@ -341,8 +341,8 @@ export class Parser {
         else if (typeToken.type == TokenType.OPEN_CURLY) {
             type = this.parseDictionaryTypeExpression();
         }
-        // function type
-        else if (typeToken.type == TokenType.FUNCTION) {
+        // function/process type
+        else if (typeToken.type == TokenType.FUNCTION || typeToken.type == TokenType.PROCESS) {
             type = this.parseFunctionTypeExpression();
         }
         // namespace type

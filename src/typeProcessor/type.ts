@@ -252,6 +252,7 @@ export class Type {
                 if (!to.matches(Type.function)) return false;
                 let otherDef = (to.data as FuncTypeData).definition;
                 if (definition.signatures.length != otherDef.signatures.length) return false;
+                if (!!definition.flags.isProcess != !!otherDef.flags.isProcess) return false;
 
                 for (let s = 0; s < definition.signatures.length; s++) {
                     let thisSig = definition.signatures[s];
