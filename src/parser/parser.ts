@@ -403,12 +403,8 @@ export class Parser {
 
     parseCallOrStartExpression = () => {
         let keyword = this.consume();
-        let [name, nameFound] = this.expectOrMissing([TokenType.IDENTIFIER, TokenType.STRING_LITERAL], true)
-        let args: ListExpression | null = null;
-        if (this.currentToken().type == TokenType.OPEN_PAREN) {
-            args = this.parseListExpression(TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN, TokenType.COMMA);
-        }
-        return new CallOrStartExpression(keyword, name, args);
+        let expr = this.parseExpression(BindingPower.DEFAULT);
+        return new CallOrStartExpression(keyword, expr);
     }
 
     parseBracketedAccessExpression = (left: Expression, bp: number): BracketedAccessExpression => {        
@@ -1086,7 +1082,8 @@ export class Parser {
         // assign 'parent' field of all nodes
         let processChildren = (n: ASTNode) => {
             for (const [k, v] of Object.entries(n)) {
-                if (k == 'parent' || k == 'children') continue;
+                let keysToIgnore = (n.constructor as typeof ASTNode).nonChildProperties;
+                if (k == 'parent' || k == 'children' || (keysToIgnore.includes(k))) continue;
                 for (const c of Array.isArray(v) ? v : [v]) {
                     if (c instanceof ASTNode) {
                         if (c.parent != null) {

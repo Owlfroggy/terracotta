@@ -2,6 +2,12 @@ import { Statement } from "./statement.ts";
 import { Token } from "./token.ts";
 
 export class ASTNode {
+    /** 
+     * If defined, a list of property keys to ignore when generating child/parent relations 
+     * `"parent"` and `"children"` are ignored by default, whether or not they are present here
+     */
+    static nonChildProperties: string[] = [];
+    
     public parent: ASTNode | null;
     /** 
      * the key in this node's parent that references this node 

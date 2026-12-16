@@ -1008,6 +1008,49 @@ export class CodeCompiler {
         return [];
     }
 
+    /** 
+     * extracts a bunch of information about an expression that's relevant to calling it as a function
+     * 
+     * first return value will be a string if there was an error. if the error needs to be reported, it should be reported on e.callee 
+     */
+    prepareExprForFunctionCall(e: Expression, context: ExpressionContext): [defOrError: FunctionDefinition | string, callee: CodeValue, preCode: CodeBlock[], methodCallOf?: TangibleValue] {
+        let tvp = context.perSelectedMode ? this.perSelectedTempVarProvider : this.tempVarProvider;
+        let [callee, preCode] = this.compileExpression(e, context);
+
+        let calleeType = callee.getType(this.env.types);
+
+        let definition: FunctionDefinition | null = null;
+        let methodCallOf: TangibleValue | undefined;
+        if (calleeType.matches(Type.function)) {
+            definition = (calleeType.data as FunctionTypeData).definition;
+
+            // TODO(namespaces): will there ever be a case in which a referenced function is a method?
+            if (callee instanceof FunctionValue) {
+                if (callee.methodCallOf && !callee.methodCallOf.isTangible())
+                    throw new Error(`Tried to call method on non-tangible value '${callee.methodCallOf?.constructor.name}'`)
+                methodCallOf = callee.methodCallOf;
+            } else if (callee instanceof VariableValue) {
+                definition = definition.clone();
+                definition.name = `%var(${this.getPCodeSafeVar(callee, preCode, tvp).name})`
+            } else {
+                // TODO(namespaces): investigate this edge case
+                return [`[INTERNAL COMPILER ERROR] Calling function on ${callee.constructor.name}?`, callee, preCode];
+            }
+        } else if (callee instanceof NamespaceValue) {
+            if (callee.namespace.nameFunction) {
+                definition = callee.namespace.nameFunction;
+            } else {
+                return [`'${callee.namespace.identifier}' cannot be called as a function`, callee, preCode];
+            }
+        } 
+        // error case; no definition could be found
+        else {
+            return [`Type '${callee.getType(this.env.types).name}' cannot be called as a function`, callee, preCode];
+        }
+
+        return [definition, callee, preCode, methodCallOf];
+    }
+
     compileExpression(e: Expression | Token, context: ExpressionContext): [CodeValue, CodeBlock[]] {
         let tvp = context.perSelectedMode ? this.perSelectedTempVarProvider : this.tempVarProvider;
         // TODO: structure this and the compileStatement thing more like how the parser does stuff
@@ -1048,66 +1091,75 @@ export class CodeCompiler {
             return [result, [...rCode, ...oprCode]];
         }
         else if (e instanceof CallExpression) {
-            let [callee, preCode] = this.compileExpression(e.callee, context);
+            let [defResult, calleeValue, preCode, methodCallOf] = this.prepareExprForFunctionCall(e.callee, context);
 
-            let calleeType = callee.getType(this.env.types);
-
-            let definition: FunctionDefinition | null = null;
-            let methodCallOf: TangibleValue | undefined;
-            if (calleeType.matches(Type.function)) {
-                definition = (calleeType.data as FunctionTypeData).definition;
-
-                // TODO(namespaces): will there ever be a case in which a referenced function is a method?
-                if (callee instanceof FunctionValue) {
-                    if (callee.methodCallOf && !callee.methodCallOf.isTangible())
-                        throw new Error(`Tried to call method on non-tangible value '${callee.methodCallOf?.constructor.name}'`)
-                    methodCallOf = callee.methodCallOf;
-                } else if (callee instanceof VariableValue) {
-                    definition = definition.clone();
-                    definition.name = `%var(${this.getPCodeSafeVar(callee, preCode, tvp).name})`
-                } else {
-                    // TODO(namespaces): investigate this edge case
-                    this.reportError(e.callee,`[INTERNAL COMPILER ERROR] Calling function on ${callee.constructor.name}?`)
-                }
-            } else if (callee instanceof NamespaceValue) {
-                if (callee.namespace.nameFunction) {
-                    definition = callee.namespace.nameFunction;
-                } else {
-                    this.reportError(e.callee, `'${callee.namespace.identifier}' cannot be called as a function`, callee);
-                }
-            } 
-            // error case; no definition could be found
-            else {
-                this.reportError(e.callee, `Type '${callee.getType(this.env.types).name}' cannot be called as a function`, callee);
-            }
-
-            if (definition) {
-                let [value, code] = this.compileCallExpression(e, definition, context, {methodCallOf});
+            if (defResult instanceof FunctionDefinition) {
+                let [value, code] = this.compileCallExpression(e, defResult, context, {methodCallOf});
                 return [value, [...preCode, ...code]];
             }
             else {
+                this.reportError(e.callee, defResult, calleeValue);
                 return [new MissingValue(e), [...preCode]];
             }
         }
         else if (e instanceof CallOrStartExpression) {
-            let [pcErrors, pcode] = this.pcodeParser.parse(e.callee.value);
-            for (let err of pcErrors) {
-                this.errors.push(new TCNodePCodeError(e.callee,err,ErrorType.COMPILER));
+            let isStart = e.keyword.type == TokenType.START;
+
+            function canBeGlobalDefName(e: Expression): e is AtomicExpression {
+                return e instanceof AtomicExpression && (e.token.type == TokenType.STRING_LITERAL || e.token.type == TokenType.IDENTIFIER);
+            }
+
+            // try running CallExpression like normal
+            let [defResult, calleeValue, preCode, methodCallOf] = this.prepareExprForFunctionCall(e.callee, context);
+            
+            // if the expression would resolve to a compatable function def normally
+            if (defResult instanceof FunctionDefinition) {
+                // if you're trying to use `call` on a process
+                if (!isStart && defResult.flags.isProcess) {
+                    this.reportError(e.callee,"Processes cannot be started using the `call` keyword. Try using `start` instead")
+                    return [new MissingValue(e), [...preCode]];
+                } else if (isStart && !defResult.flags.isProcess) {
+                    // inteionally fall through when trying to `start` a function, since there's
+                    // a chance there is a process with an identical name that should be handled
+                    // by the global process name handling instead
+                    defResult = "Functions cannot be called using the `start` keyword"; // error for if this could not be a global process name
+                } else {
+                    let [value, code] = this.compileCallExpression(e, defResult, context, {methodCallOf});
+                    return [value, [...preCode, ...code]];
+                }
             }
             
-            let isProcess = e.keyword.type == TokenType.START;
+            // if some garbage expression was being called with parentheses, just report the normal error
+            // if there's a chance this was a global scope function name, continue
+            let shouldTryGlobalScope = canBeGlobalDefName(e.callee);
+            if (!shouldTryGlobalScope) {
+                this.reportError(e.callee, defResult, calleeValue);
+                return [new MissingValue(e), [...preCode]];
+            }
 
-            // TODO: if all functions matching the provided pcode have the same signature, use that
-            
-            let isConstant = pcode.length == 1 && pcode[0] instanceof SegmentPCode;
-            let definition = this.env.types.getUserFuncDef(isProcess, e.callee.value, !isConstant);
-            if (definition) {
-                return this.compileCallExpression(e, definition, context);
-            } else {
-                this.reportError(
-                    e.callee,
-                    `Invalid ${isProcess ? "process" : "function"} name '${e.callee.value}'`
-                );
+            // try interperating this as a global scope function name
+            if (canBeGlobalDefName(e.callee)) {
+                let [pcErrors, pcode] = this.pcodeParser.parse(e.callee.token.value);
+                for (let err of pcErrors) {
+                    this.errors.push(new TCNodePCodeError(e.callee,err,ErrorType.COMPILER));
+                }
+                
+                
+                let isConstant = pcode.length == 1 && pcode[0] instanceof SegmentPCode;
+                let definition = this.env.types.getUserFuncDef(isStart, e.callee.token.value, !isConstant);
+                if (definition) {
+                    return this.compileCallExpression(e, definition, context);
+                } else {
+                    this.reportError(
+                        e.callee,
+                        `Invalid ${isStart ? "process" : "function"} name '${e.callee.token.value}'`
+                    );
+                    return [new MissingValue(e), []];
+                }
+            } 
+            // error if theres nothing that can be done
+            else {
+                this.reportError(e.callee,`This cannot be called as a ${isStart ? "process" : "function"}`);
                 return [new MissingValue(e), []];
             }
         }

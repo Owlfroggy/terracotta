@@ -163,7 +163,7 @@ export class FunctionDefinition extends Definition implements TypeStringifiable,
         if (!this.flags.isReferenceable || this.signatures.length != 1) 
             return keyword;
         let params = this.signatures[0].params;
-        let returnTypeString = this.flags.isProcess ? "" : `[${this.defaultReturnType.toString()}]`;
+        let returnTypeString = this.defaultReturnType.matches(Type.void) ? "" : `[${this.defaultReturnType.toString()}]`;
         return `${keyword}(${params.map(p => p.type).join(", ")})${returnTypeString}`
     }
 }

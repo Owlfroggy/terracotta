@@ -119,15 +119,23 @@ export class CallExpression extends Expression {
     ) {super(callee.startPos,args.endPos); }
 }
 
-export class CallOrStartExpression extends Expression {
+export class CallOrStartExpression extends Expression {    
+    static nonChildProperties = ["args","callee"];
+
     public args: ListExpression;
+    public callee: Expression;
     constructor (
         public keyword: Token,
-        public callee: Token,
-        args: ListExpression | null,
+        public expression: Expression,
     ) {
-        super(keyword.startPos, args != null ? args.endPos : callee.endPos);
-        this.args = args ?? new ListExpression(null, [], Token.empty(callee.endPos), []);
+        super(keyword.startPos, expression.endPos);
+        if (expression instanceof CallExpression) {
+            this.args = expression.args;
+            this.callee = expression.callee;
+        } else {
+            this.args = new ListExpression(null, [], Token.empty(expression.endPos), []);
+            this.callee = expression;
+        }
     }
 }
 
