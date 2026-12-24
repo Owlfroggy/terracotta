@@ -32,6 +32,7 @@ import { PropertyDefinition } from "./definition/property.ts";
 import { NamespaceDefinition } from "./definition/namespace.ts";
 import { NamespaceVariableDefinition } from "./definition/namespaceVariable.ts";
 import { Definition } from "./definition/base.ts";
+import { CodeActionTriggerKind } from "vscode-languageserver";
 
 export type EventType = DFCodeblockName.PLAYER_EVENT | DFCodeblockName.ENTITY_EVENT | DFCodeblockName.GAME_EVENT;
 export type UserMethodType = DFCodeblockName.FUNCTION | DFCodeblockName.PROCESS; 
@@ -299,6 +300,12 @@ export class CodeCompiler {
                         s.eventName, 
                         `${toNameCase(headerType)} '${tcEvent}' requires ${toNameCase(adAction.requiresRank)} rank, compiler is set to ${toNameCase(this.env.rank || "unranked")}`
                     );
+                }
+
+                // namespace check
+                if (!relevantNamespace.isGlobalNamespace()) {
+                    this.reportError(s.type,"Events cannot be declared inside namespaces");
+                    continue;
                 }
 
                 lineEntry = this.getLineEntry(headerType, dfEvent);
