@@ -511,8 +511,11 @@ function getNearestCallNode(node: ASTNode, typeProcessor: TypeProcessor, envFram
     
     if (callNode instanceof CallOrStartExpression) {
         let isProcess = callNode.keyword.type == TokenType.START;
-        let definition = typeProcessor.getUserFuncDef(isProcess, callNode.callee.value, true);
-        return definition ? [callNode, definition] : [null, null];
+        // TODO(namespaces): update this so it can properly resolves expressions AND global funcs
+        return [null, null];
+
+        // let definition = typeProcessor.getUserFuncDef(isProcess, callNode.callee.value, true);
+        // return definition ? [callNode, definition] : [null, null];
     } else if (callNode instanceof CallExpression) {
         let closestForLoop = callNode.getClosestAncestor(ForStatement);
         let calleeType = typeProcessor.evaluateExpression(callNode.callee, envFrame);
@@ -1326,6 +1329,12 @@ export class LanguageServer {
                     
                     frame = frame.parent;
                 }
+
+                // global functions/processes
+                for (const [name, [def]] of Object.entries(doc.workspace.typeProcessor.globalFunctions))
+                    items.push(generateDefinitionCompletion(name, def, true));
+                for (const [name, [def]] of Object.entries(doc.workspace.typeProcessor.globalProcesses))
+                    items.push(generateDefinitionCompletion(name, def, true));
 
                 // for loop actions
                 let closestForLoop = node.getClosestAncestor(ForStatement);

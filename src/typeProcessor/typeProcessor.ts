@@ -301,6 +301,9 @@ export class TypeProcessor {
     globalFrame: EnvironmentFrame = new EnvironmentFrame(null,null, this.globalNamespace);
     framesByASTNode: Map<ASTNode, EnvironmentFrame> = new Map();
 
+    globalFunctions: { [identifier: string]: FunctionDefinition[] } = {};
+	globalProcesses: { [identifier: string]: FunctionDefinition[] } = {};
+
     /** Boolean layer of this map: true = is process, false = is function*/
     // TODO: this probably slowly leaks memory in the language server
     fallbackCallOrStartDefs: Map<boolean, Map<string, FunctionDefinition>> = new Map([
@@ -404,6 +407,13 @@ export class TypeProcessor {
             }
             frame = frame.parent;
         }
+
+        // global funcs/processes
+        if (this.globalFunctions[identifier.value]?.length > 0)
+            return this.globalFunctions[identifier.value][0];
+        if (this.globalProcesses[identifier.value]?.length > 0)
+            return this.globalProcesses[identifier.value][0];
+
         
         return null;
     }
@@ -545,7 +555,19 @@ export class TypeProcessor {
     applyStatementVariables(statement: Statement, frame: EnvironmentFrame) { 
         // function/process parameters
         if (statement instanceof FunctionStatement) {
-            frame.getRelevantNamespace().addMember(statement.name.value,this.functionStatementToDefinition(statement, frame));
+            let namespace = frame.getRelevantNamespace();
+
+            let def = this.functionStatementToDefinition(statement, frame);
+            
+            // if not inside a namespace, add directly to the typeprocessor
+            // so that global functions & processes can have duplicate names
+            if (namespace.isGlobalNamespace()) {
+                let key = def.flags.isProcess ? "globalProcesses" : "globalFunctions";
+                if (!this[key][statement.name.value]) this[key][statement.name.value] = [];
+                this[key][statement.name.value].push(def);
+            } else {
+                frame.getRelevantNamespace().addMember(statement.name.value,def);
+            }
         }
         // repeat counter var
         else if (statement instanceof RepeatStatement && statement.countExpression && statement.chunk) {
@@ -1574,7 +1596,7 @@ export class TypeProcessor {
     }
 
     getUserFuncDef(isProcess: boolean, name: string, allowFallback: boolean): FunctionDefinition | undefined {
-        let normalDef = this.globalNamespace[isProcess ? "processes" : "functions"][name]?.[0];
+        let normalDef = this[isProcess ? "globalProcesses" : "globalFunctions"][name]?.[0];
         if (normalDef) {
             return normalDef;
         } else {
