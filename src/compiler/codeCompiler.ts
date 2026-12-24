@@ -1094,6 +1094,10 @@ export class CodeCompiler {
             let [defResult, calleeValue, preCode, methodCallOf] = this.prepareExprForFunctionCall(e.callee, context);
 
             if (defResult instanceof FunctionDefinition) {
+                if (defResult.flags.isProcess) {
+                    this.reportError(getImprovedErrorNode(e), "Processes can only be started with the `start` keyword. Try adding `start` before the name of this process.");
+                    return [new MissingValue(e), [...preCode]];
+                }
                 let [value, code] = this.compileCallExpression(e, defResult, context, {methodCallOf});
                 return [value, [...preCode, ...code]];
             }
