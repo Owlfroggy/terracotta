@@ -31,6 +31,10 @@ interface NamespaceDefinitionFlags {
      * a type that could be used to access any number of compatible namespaces
      */
     isVirtual?: boolean,
+	/**
+	 * If true, users will be unable to add members to this namespace
+	 */
+	isClosed?: boolean,
 }
 
 export class NamespaceDefinition extends Definition implements TypeStringifiable, UserDefinable {

@@ -320,7 +320,8 @@ export class TypeProcessor {
                 identifier, 
                 new NamespaceDefinition(identifier,data.nameFunction)
                     .addMembersFromEntries(data.members,true)
-            )
+                    .withFlags({isClosed: true})
+            );
         }
         // global namespace injections
         for (const [identifier, member] of Object.entries(GLOBAL_SCOPE_INJECTIONS)) {
@@ -756,7 +757,7 @@ export class TypeProcessor {
             }
             //=- stuff below here is for entering child frames -=\\
             else {
-                for (let c of statement.children) { 
+                childLoop: for (let c of statement.children) { 
                     // fix else ifs not getting their own frames
                     if (c instanceof IfStatement && c.chunk) {
                         this.collectionStage([c], frame)
@@ -777,6 +778,12 @@ export class TypeProcessor {
                             let path = defaultFrame.getRelevantNamespace().getPath();
                             for (const segment of statement.path.segments()) {
                                 path.push(segment.value);
+                                // make sure you can't add members to closed namespaces
+                                let ns = this.getOrCreateNamespace(path);
+                                if (ns.flags.isClosed) {
+                                    this.reportError(segment,"Members cannot be added to this namespace");
+                                    continue childLoop;
+                                }
                             }
                             subFrame.namespace = this.getOrCreateNamespace(path).withASTNode(statement);
                         }
