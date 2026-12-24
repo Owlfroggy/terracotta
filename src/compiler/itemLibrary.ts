@@ -7,6 +7,6 @@ export interface ItemLibraryItemEntry {
 
 export interface ItemLibrary {
     compilationMode: "item" | "variable",
-    id: "string",
+    id: string,
     items: {[id: string]: ItemLibraryItemEntry},
 }

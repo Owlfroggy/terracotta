@@ -171,6 +171,8 @@ export class Type {
     public static dict = this.makeTypeConstructor(
         'dict', 1,
         (genericType: Type, keyTypes: {[key: string]: Type} = {}, keyDescriptions: {[key: string]: string} = {}) => {
+            Object.setPrototypeOf(keyTypes, null);
+            Object.setPrototypeOf(keyDescriptions, null);
             let getMemberType = (m?: string | number) => {
                 if (typeof m == 'string' && m in keyTypes) {
                     return keyTypes[m];

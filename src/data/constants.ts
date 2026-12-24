@@ -157,6 +157,7 @@ export const PAR_MATERIAL_FIELD_TYPES = {
     "block": VALID_BLOCK_IDS,
     "block_crumble": VALID_BLOCK_IDS,
 }
+Object.setPrototypeOf(PAR_MATERIAL_FIELD_TYPES, null);
 
 export const TYPE_DESCRIPTIONS = {
     "str": "A series of characters which is highly manipulatable. Recommended for variable operations.",

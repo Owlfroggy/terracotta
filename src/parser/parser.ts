@@ -339,11 +339,11 @@ export class Parser {
             return null;
         let [colon, colonFound] = this.expect(TokenType.COLON);
         let types: TypeExpression[] = [];
-        do {
-            if (this.currentToken().type == TokenType.COMMA)
-                this.consume();
+        while (true) {
             types.push(this.parseTypeExpression() ?? new TypeExpression(Token.missing(this.currentToken().startPos), null));
-        } while (this.currentToken().type == TokenType.COMMA);
+            if (this.currentToken().type != TokenType.COMMA) break;
+            this.consume();
+        }
         return new MultiTypeAssignmentExpression(colon, types);
     }
 
@@ -426,7 +426,7 @@ export class Parser {
     /**
      * @param openerType if null, no opener will be expected
      */
-    parseListExpression = (openerType: TokenType | null, closerType: TokenType | TokenType[], delimiter: TokenType, exitIfNoDelimiter: boolean = false): ListExpression => {
+    parseListExpression = (openerType: TokenType | null, closerType: TokenType | TokenType[], delimiter: TokenType, exitIfNoDelimiter: boolean = false, allowTrailingDelimiter: boolean = true): ListExpression => {
         let opener: Token | null = null;
         if (openerType) {
             let [o, _] = this.expect(openerType);
@@ -448,7 +448,10 @@ export class Parser {
                     break;
                 }
                 let [delimiterToken, delimiterFound] = this.expect(delimiter);
-                elementStartPositions.push(delimiterToken.endPos);
+                if (delimiterFound || !this.isLineDelimiter()) elementStartPositions.push(delimiterToken.endPos);
+                if (delimiterFound && !allowTrailingDelimiter && this.currentToken().type == closerType) {
+                    this.reportError(delimiterToken, `Unexpected trailing '${delimiterToken.value}'`);
+                }
             }
         }
         let [closer, closerFound] = this.expectOrMissing(closerType);
@@ -482,7 +485,7 @@ export class Parser {
             }
             if (this.currentToken().type != closerType) {
                 let [delimiterToken, delimiterFound] = this.expect(delimiter);
-                elementStartPositions.push(delimiterToken.endPos);
+                if (delimiterFound || !this.isLineDelimiter()) elementStartPositions.push(delimiterToken.endPos);
             }
         }
         let [closer, closerFound] = this.expectOrMissing(closerType);
@@ -569,7 +572,7 @@ export class Parser {
                 }
             } 
             else if (this.currentToken().type == TokenType.COLON) {
-                this.consume();
+                this.reportError(this.consume(), "Expected key name before ':'");
                 continue;
             }
             // overflow type
@@ -792,7 +795,7 @@ export class Parser {
         let [openParen, openParenFound] = this.expect(TokenType.OPEN_PAREN);
         if (!openParenFound) return null;
 
-        let variableList = this.parseListExpression(null, TokenType.OF, TokenType.COMMA, true);
+        let variableList = this.parseListExpression(null, TokenType.OF, TokenType.COMMA, true, false);
 
         let iteratorExpression: Expression | null = null;
         if (variableList.closer.type == TokenType.OF)
@@ -906,16 +909,18 @@ export class Parser {
 
     parseReturnStatement = (): ReturnStatement => {
         let keyword = this.consume();
-        let value: Expression | null = null;
 
         let values: Expression[] = [];
-        do {
-            if (this.currentToken().type == TokenType.COMMA)
-                this.consume();
-            if (this.currentToken().type != TokenType.SEMICOLON) {
-                values.push(this.parseExpression(BindingPower.DEFAULT));
+        while (!this.isLineDelimiter()) {
+            if (this.currentToken().type == TokenType.COMMA) {
+                this.reportError(this.consume(), "Expected return value before ','");
+                continue;
             }
-        } while (this.currentToken().type == TokenType.COMMA);
+            values.push(this.parseExpression(BindingPower.DEFAULT));
+            if (this.currentToken().type != TokenType.COMMA) break;
+            let comma = this.consume();
+            if (this.isLineDelimiter()) this.reportError(comma, "Expected return value after ','");
+        }
 
         this.expect(TokenType.SEMICOLON);
         return new ReturnStatement(keyword, values);

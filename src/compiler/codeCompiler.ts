@@ -81,7 +81,7 @@ function gzipize(json: string): string {
 
 export const tcEventToDf: Map<DFCodeblockName, {[tcName: string]: string}> = new Map();
 for (const eventType of [DFCodeblockName.PLAYER_EVENT, DFCodeblockName.ENTITY_EVENT, DFCodeblockName.GAME_EVENT]) {
-    let entries = {};
+    let entries = Object.create(null);
     tcEventToDf.set(eventType,entries);
     for (const action of Object.values(AD.actions.get(eventType)!)) {
         if (action.isLegacy) continue;
@@ -138,7 +138,7 @@ export class CodeCompiler {
      * Will create the entry if it doesn't exist
      */
     getLineEntry(headerType: HeaderType, name: string): CodeLineEntry {
-        let entries = getOrCreateMapLayer(this.codeLines, headerType, {});
+        let entries = getOrCreateMapLayer(this.codeLines, headerType, Object.create(null));
         let headerBlockConstructor = (headerType == DFCodeblockName.PROCESS || headerType == DFCodeblockName.FUNCTION ? ActionBlock : EventBlock);
         return getOrCreateDictLayer<CodeLineEntry>(entries, name, {
             headerType,
@@ -384,7 +384,8 @@ export class CodeCompiler {
                 statementMap.getOrInsert(s.headerType, new Map()).getOrInsert(s.name.value,[]).push(s);
                 lineEntry.headerBlock = new ActionBlock(s.headerType, {
                     action: s.name.value,
-                    args: parameters
+                    args: parameters,
+                    astNode: s,
                 })
             }
             else if (s instanceof DeclareStatement) {
@@ -424,7 +425,7 @@ export class CodeCompiler {
         let args: CodeValue[] = [];
         let namedArgs: Map<AtomicExpression, [CodeValue, Expression]> = new Map();
         let argCode: CodeBlock[] = [];
-        let seenNames: {[name: string]: true} = {};
+        let seenNames: {[name: string]: true} = Object.create(null);
         for (const argNode of argsList.elements) {
             //named arg
             if (argNode instanceof BinaryExpression && argNode.operator.type == TokenType.EQUALS) {
@@ -471,7 +472,7 @@ export class CodeCompiler {
         let createBlockAdded = false;
 
         function pushCurrentChest() {
-            if (currentChest.length <= 1 && code.length > 1) return;
+            if (currentChest.length <= 1 && createBlockAdded) return;
             code.push(new ActionBlock(DFCodeblockName.SET_VARIABLE,{
                 action: !createBlockAdded ? "CreateList" : "AppendValue",
                 args: [...currentChest]
@@ -1922,7 +1923,7 @@ export class CodeCompiler {
         
         let functionLineEntry = this.getLineEntry(DFCodeblockName.FUNCTION, setupFuncName);
         functionLineEntry.code.push(Object.entries(library.items)
-        .filter(([id, item]) => isSNBTValid(item.data))
+        .filter(([id, item]) => isSNBTValid(item.data) === true)
         .map(([id, item]) => new ActionBlock(DFCodeblockName.SET_VARIABLE, {
                 action: "=",
                 args: [
@@ -1959,11 +1960,11 @@ export class CodeCompiler {
         const optimizer = new CodeOptimizer(this.env.types);
         
         let output: Map<HeaderType, {[name: string]: string}> = new Map([
-            [DFCodeblockName.PLAYER_EVENT, {}],
-            [DFCodeblockName.ENTITY_EVENT, {}],
-            [DFCodeblockName.GAME_EVENT, {}],
-            [DFCodeblockName.FUNCTION, {}],
-            [DFCodeblockName.PROCESS, {}],
+            [DFCodeblockName.PLAYER_EVENT, Object.create(null)],
+            [DFCodeblockName.ENTITY_EVENT, Object.create(null)],
+            [DFCodeblockName.GAME_EVENT, Object.create(null)],
+            [DFCodeblockName.FUNCTION, Object.create(null)],
+            [DFCodeblockName.PROCESS, Object.create(null)],
         ]);
         for (let [headerType, lineList] of this.codeLines.entries()) {
             for (let [name, line] of Object.entries(lineList)) {

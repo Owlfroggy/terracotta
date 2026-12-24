@@ -29,10 +29,26 @@ export interface CompiledProjectTemplates {
     processes: {[key: string]: CompiledTemplate}
 }
 
+function parseItemLibrary(raw: unknown): ItemLibrary | string {
+    const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+    const isValidId = (id: unknown): id is string => typeof id === "string" && id.trim().length > 0 && !id.includes("\uFFFF");
+    if (!isObj(raw) || !isValidId(raw.id) || (raw.compilationMode !== "item" && raw.compilationMode !== "variable") || !isObj(raw.items)) {
+        return "Expected id, compilationMode ('item' or 'variable') and an items object.";
+    }
+    const items: ItemLibrary["items"] = Object.create(null);
+    for (const [id, entry] of Object.entries(raw.items)) {
+        if (!isValidId(id) || !isObj(entry) || typeof entry.data !== "string" || !Number.isSafeInteger(entry.version) || entry.version < 0) {
+            return `Invalid item '${id}'. Expected string SNBT data and non-negative integer version.`;
+        }
+        items[id] = { data: entry.data, version: entry.version };
+    }
+    return { id: raw.id, compilationMode: raw.compilationMode, items };
+}
+
 export async function compileProject(projectPath: string, plotSize: number, rank: DFRank): Promise<CompiledProjectTemplates> {
     let roots: RootNode[] = [];
     let statements: Statement[] = [];
-    let itemLibraries: {[id: string]: ItemLibrary} = {};
+    let itemLibraries: {[id: string]: ItemLibrary} = Object.create(null);
 
     let errors: TCError[] = [];
 
@@ -61,22 +77,19 @@ export async function compileProject(projectPath: string, plotSize: number, rank
         }
         else if (file.name.endsWith(".tcil")) {
             try {
-                // TODO: validate the json structure
-                // TODO: move this validation to a place where the language server can do it
-                let lib: ItemLibrary = JSON.parse(fileContents);
-                if (lib.id in itemLibraries) {
-                    errors.push(new TCManualError(0, 0, fileContents, fullPath, ErrorType.ITEM_LIBRARY, `Multiple item libraries with id '${lib.id}'`))
+                let lib = parseItemLibrary(JSON.parse(fileContents));
+                let libError = (msg: string) => errors.push(new TCManualError(0, fileContents.length, fileContents, fullPath, ErrorType.ITEM_LIBRARY, msg));
+                if (typeof lib === "string") {
+                    libError(`Error in item library at ${file.name}: ${lib}`);
+                } else if (lib.id in itemLibraries) {
+                    libError(`Multiple item libraries with id '${lib.id}'`);
                 } else {
                     itemLibraries[lib.id] = lib;
                     // validate item data
                     for (let [id, item] of Object.entries(lib.items)) {
                         let result = isSNBTValid(item.data);
-                        if (result != true) {
-                            // TODO: when we get proper json structure validation, report this error with actual position data
-                            errors.push(new TCStandaloneError(
-                                ErrorType.ITEM_LIBRARY,
-                                `Error in item library '${lib.id}': item '${id}' has invalid NBT data. \n > ${result}`
-                            ));
+                        if (result !== true) {
+                            libError(`Error in item library '${lib.id}': item '${id}' has invalid NBT data. \n > ${result}`);
                         }
                     }
                 }

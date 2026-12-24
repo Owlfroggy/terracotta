@@ -683,3 +683,4 @@ export const FILTER_ACTIONS: {[tcName: string]: FunctionDefinition} = Object.fro
         return [tcName, generateActionHook(tcName, DFCodeblockName.SELECT_OBJECT, dfName)]
     })
 )
+for (const map of [REPEAT_ACTIONS, SELECT_ACTIONS, FILTER_ACTIONS]) Object.setPrototypeOf(map, null);
