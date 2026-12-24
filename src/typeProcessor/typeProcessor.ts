@@ -260,7 +260,7 @@ export class VariableId {
         let existingId = this.cache.get(scope)?.[name];
         if (existingId) return existingId;
         let newId = new VariableId(scope, name);
-        if (!this.cache.has(scope)) this.cache.set(scope, {});
+        if (!this.cache.has(scope)) this.cache.set(scope, Object.create(null));
         this.cache.get(scope)![name] = newId;
         return newId;
     }
@@ -317,7 +317,7 @@ export class TypeProcessor {
         let namespace = Namespace.registry[value];
         if (namespace != undefined) return namespace;
 
-        if (value in GLOBAL_SCOPE_INJECTIONS) return GLOBAL_SCOPE_INJECTIONS[value];
+        if (Object.hasOwn(GLOBAL_SCOPE_INJECTIONS, value)) return GLOBAL_SCOPE_INJECTIONS[value];
 
         return null;
     }
@@ -820,8 +820,8 @@ export class TypeProcessor {
             return Type.list(Type.void, indexTypes);
         }
         else if (expression instanceof DictionaryExpression) {
-            let keyTypes: {[key: string]: Type} = {};
-            let keyDescriptions: {[key: string]: string} = {};
+            let keyTypes: {[key: string]: Type} = Object.create(null);
+            let keyDescriptions: {[key: string]: string} = Object.create(null);
             for (const entry of expression.entries) {
                 if (!(entry.key instanceof Token)) continue;
                 keyTypes[entry.key.value] = this.evaluateExpression(entry.value);
@@ -866,6 +866,7 @@ export class TypeProcessor {
             } else {
                 return Type.unknown;
             }
+            if (!def) return Type.unknown;
             let methodCallOf: Type | undefined;
             if (expression.callee instanceof AccessExpression) {
                 methodCallOf = this.evaluateExpression(expression.callee.accessee);
@@ -943,8 +944,8 @@ export class TypeProcessor {
             return Type.list(genericType ?? Type.void,elementTypes);
         }
         else if (expression.type instanceof DictionaryTypeExpression) {
-            let elementTypes: {[key: string]: Type} = {};
-            let elementDescriptions: {[key: string]: string} = {};
+            let elementTypes: {[key: string]: Type} = Object.create(null);
+            let elementDescriptions: {[key: string]: string} = Object.create(null);
             let genericType: Type | undefined;
 
             // overflow type

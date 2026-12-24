@@ -324,6 +324,10 @@ export class Lexer {
             } else {
                 this.position = result.endPos;
 
+                if (result.type == TokenType.NUMERIC_LITERAL && !Number.isFinite(Number(result.value.replaceAll("_", "")))) {
+                    this.reportError(result.startPos, result.endPos, "Numeric literal exceeds the finite number range");
+                }
+
                 if (result.type == TokenType.WHITESPACE && !this.options.includeWhitespaceTokens) {
                     // don't add whitespace tokens if we're not supposed to
                 } else if (result.type == TokenType.COMMENT && !this.options.includeSingleLineComments) {

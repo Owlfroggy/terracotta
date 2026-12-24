@@ -161,15 +161,15 @@ export class GameValue {
 
 export const actions: Map<DFCodeblockName, {[actionName: string]: Action}> = new Map();
 
-export const gameValues: {[gameValueName: string]: GameValue} = {};
+export const gameValues: {[gameValueName: string]: GameValue} = Object.create(null);
 
-export const particles: {[particleName: string]: Particle} = {};
+export const particles: {[particleName: string]: Particle} = Object.create(null);
 
-export const potions: {[potionName: string]: Potion} = {};
+export const potions: {[potionName: string]: Potion} = Object.create(null);
 
-export const sounds: {[soundName: string]: Sound} = {}
+export const sounds: {[soundName: string]: Sound} = Object.create(null);
 
-export const differentiatedActionBlockMap: {[actionName: string]: {block: DFCodeblockName, action: string}} = {};
+export const differentiatedActionBlockMap: {[actionName: string]: {block: DFCodeblockName, action: string}} = Object.create(null);
 
 //key: codeblock name (e.g. "PLAYER ACTION")
 //value: codeblock identifier (e.g. "player_action")
@@ -279,15 +279,15 @@ export function getSoundDefinition(id: string, allowLegacyNames: boolean = false
 }
 
 export function isParticleIdLegacy(id: string): boolean {
-    return LEGACY_PAR_IDS.has(id.toLowerCase());
+    return !Object.hasOwn(particles, normalizeMcId(id)) && LEGACY_PAR_IDS.has(id.toLowerCase());
 }
 
 export function isPotionIdLegacy(id: string): boolean {
-    return LEGACY_POT_IDS.has(id.toLowerCase());
+    return !Object.hasOwn(potions, normalizeMcId(id)) && LEGACY_POT_IDS.has(id.toLowerCase());
 }
 
 export function isSoundIdLegacy(id: string): boolean {
-    return LEGACY_SND_IDS.has(id.toLowerCase());
+    return !Object.hasOwn(sounds, normalizeMcId(id)) && LEGACY_SND_IDS.has(id.toLowerCase());
 }
 
 //==========[ private functions ]=========\\
@@ -356,7 +356,7 @@ function parseArgumentValueThingies(args: any[]): Parameter[] {
 for (const codeblockData of ACTION_DUMP_JSON.codeblocks) {
     let name: DFCodeblockName = codeblockData.name;
     nameToIdentifierMap.set(name,codeblockData.identifier);
-    actions.set(name, {})
+    actions.set(name, Object.create(null))
 }
 
 // action pass \\
@@ -367,12 +367,12 @@ for (const actionJson of ACTION_DUMP_JSON.actions) {
     let iconName = actionJson.icon.name;
 
     //tags
-    let tags: {[tagName: string]: Tag} = {};
-    let tcTags: {[tcTagName: string]: Tag} = {};
+    let tags: {[tagName: string]: Tag} = Object.create(null);
+    let tcTags: {[tcTagName: string]: Tag} = Object.create(null);
     for (const tagJson of actionJson.tags) {
         let tag = new Tag(
             tagJson.name,
-            Object.fromEntries(tagJson.options.map(optionData => ([optionData.name, {name: optionData.name, description: optionData.icon.description?.join("\n")}]))),
+            Object.setPrototypeOf(Object.fromEntries(tagJson.options.map(optionData => ([optionData.name, {name: optionData.name, description: optionData.icon.description?.join("\n")}]))), null),
             tagJson.defaultOption,
             tagJson.slot,
             codeblockName,

@@ -538,7 +538,7 @@ export const PAR_CONSTRUCTOR: FunctionDefinition = {
         
 
         // turn namedArgs map into something actually usable
-        let fieldArgs: {[name: string]: CodeValue} = {};
+        let fieldArgs: {[name: string]: CodeValue} = Object.create(null);
         for (const [nameExpr, argValue] of namedArgs.entries()) {
             if (!(nameExpr instanceof AtomicExpression && (nameExpr.token.type == TokenType.IDENTIFIER || nameExpr.token.type == TokenType.STRING_LITERAL))) {
                 ctx.reportError(nameExpr, `Argument name must be an identifier or string literal`);
@@ -546,7 +546,7 @@ export const PAR_CONSTRUCTOR: FunctionDefinition = {
             }
             let name = nameExpr.token.value;
             if (!allowedFields.includes(name)) {
-                if (parDef && name in PARTICLE_FIELD_DEFAULTS) {
+                if (parDef && Object.hasOwn(PARTICLE_FIELD_DEFAULTS, name)) {
                     ctx.reportError(nameExpr.parent ?? nameExpr, `Particle '${parDef.id}' does not support field '${name}'`)
                 } else {
                     ctx.reportError(nameExpr.parent ?? nameExpr, `Invalid particle field '${name}'`);
@@ -939,6 +939,12 @@ export const LITEM_CONSTRUCTOR: FunctionDefinition = {
     getReturnType: USE_DEFAULT_RETURN_TYPE,
     compile(args, namedArgs, ctx, callNode, extraInfo = {}) {
         // validation
+        let libraries = ctx.getItemLibraries();
+        if (Object.keys(libraries).length == 0) {
+            ctx.reportError(callNode, "litem requires an item library (.tcil).");
+            return [new MissingValue(callNode), []];
+        }
+
         let failed = false;
         let constantLibrary: ItemLibrary | undefined;
         let constantItemId: string | undefined;
@@ -948,11 +954,10 @@ export const LITEM_CONSTRUCTOR: FunctionDefinition = {
         }
         
         if (args.length > 0 && args[0] instanceof StringValue && args[0].isCompileTimeConstant()) {
-            let libraries = ctx.getItemLibraries();
             let libId = args[0].value;
-            if (libId in libraries) {
+            if (Object.hasOwn(libraries, libId)) {
                 constantLibrary = libraries[libId];
-                if (constantItemId != undefined && !(constantItemId in constantLibrary.items)) {
+                if (constantItemId != undefined && !Object.hasOwn(constantLibrary.items, constantItemId)) {
                     ctx.reportError(
                         args[1].astNode ?? callNode,
                         `Library '${libId}' has no item with id '${constantItemId}'`
@@ -982,7 +987,7 @@ export const LITEM_CONSTRUCTOR: FunctionDefinition = {
         if (constantLibrary != undefined && constantItemId != undefined) {
             // TODO: make count work in here
             let item = constantLibrary.items[constantItemId];
-            let isValid = isSNBTValid(item.data)
+            let isValid = isSNBTValid(item.data) === true;
             if (isValid) {
                 // TODO: dont double parse nbt
                 let c = NBT.parse<NBT.CompoundTag>(item.data).count
