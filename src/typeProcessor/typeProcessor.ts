@@ -25,6 +25,7 @@ import { SegmentPCode } from "../pcode/pcode.ts";
 import { stat } from "@std/fs/unstable-stat";
 import { SignatureHelpRequest } from "vscode-languageserver";
 import { getNamespaceMemberType } from "../compiler/namespace/utils.ts";
+import { getImprovedErrorNode } from "../error/errorUtils.ts";
 
 export enum VariableScope {
     SAVED,
@@ -1140,7 +1141,7 @@ export class TypeProcessor {
                         if (!expectedType.matches(Type.namespace))
                             this.reportError(errorNode, `Sub-namespaces are not allowed here`);
                     } else {
-                        this.reportError(errorNode, `Expected type '${expectedType}' for member '${key}', got '${type}'`);
+                        this.reportError(getImprovedErrorNode(errorNode), `Expected type '${expectedType}' for member '${key}', got '${type}'`);
                     }
                     // shouldContinue = false;
                 }
