@@ -2,7 +2,7 @@ import { ASTNode, RootNode } from "../ast/astNode.ts";
 import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement, SchemaStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { isVariableEntry, TypeProcessor, VariableScope } from "../typeProcessor/typeProcessor.ts";
-import { getOrCreateDictLayer, getOrCreateMapLayer, ps, tcParseNumber, toNameCase, upperFirst } from "../util/utils.ts";
+import { getOrCreateDictLayer, getOrCreateMapLayer, isIdentifier, ps, tcParseNumber, toNameCase, upperFirst } from "../util/utils.ts";
 import { ActionBlock, BracketBlock, BracketDirection, BracketType, CodeBlock, ElseBlock, EventBlock, SubActionBlock } from "./codeBlock.ts";
 import * as fflate from "fflate";
 import * as AD from "../df/actiondump.ts";
@@ -330,6 +330,10 @@ export class CodeCompiler {
             else if (s instanceof FunctionStatement) {
                 let headerType: HeaderType = DFCodeblockName[TokenType[s.keyword.type]];
                 // TODO: warning for trying to include pcodes in name
+
+                if (!relevantNamespace.isGlobalNamespace() && !isIdentifier(s.name.value)) {
+                    this.reportError(s.name, `Namespace ${headerType.toLowerCase()} name must be an idenifier`);
+                }
 
                 this.shadowingCheck(s.name, "Function");
                 
