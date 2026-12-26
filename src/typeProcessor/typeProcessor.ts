@@ -1059,6 +1059,18 @@ export class TypeProcessor {
             this.validateNamespaces(schema);
         }
 
+        // throw error if a schema type has been defined on this namespace by one of its ancestors
+        // but the locally defined schema doesn't match
+        let expectedSchema = (namespace.getSchemaType()?.data as NamespaceTypeData)?.namespace?.schema;
+        if (
+            namespace.schema && expectedSchema && !namespace.schema.isAssignableTo(expectedSchema)
+            && namespace.parent && namespace.schemaStatements.length > 0
+        ) {
+            for (const s of namespace.schemaStatements) {
+                this.reportError(s,`Expected schema of type '${expectedSchema}', got '${namespace.schema}'`);
+            }
+        }
+
         for (const [key, members] of Object.entries(namespace.members)) {
             if (members.length > 1) {
                 for (const m of members) {
