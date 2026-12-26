@@ -1360,7 +1360,7 @@ export class TypeProcessor {
                 )
             }
             else if (statement instanceof FunctionStatement) {
-                if (reportErrors && !allowNamespaceMemberValues && !(statement.chunk instanceof MissingExpression)) {
+                if (reportErrors && !(statement.chunk instanceof MissingExpression)) {
                     this.reportError(statement.chunk, "Namespace function inside of a type declaration cannot be assigned a default implementation");
                 }
                 let m = this.functionStatementToDefinition(statement);

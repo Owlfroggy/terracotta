@@ -335,6 +335,10 @@ export class CodeCompiler {
                     this.reportError(s.name, `Namespace ${headerType.toLowerCase()} name must be an idenifier`);
                 }
 
+                if (s.chunk instanceof MissingExpression) {
+                    this.reportError(s, "Missing function body");
+                }
+
                 this.shadowingCheck(s.name, "Function");
                 
                 let parameters: ParameterValue[] = [];

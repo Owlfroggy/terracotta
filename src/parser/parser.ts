@@ -155,6 +155,7 @@ export class Parser {
         this.namespaceExtraStatementProcessors = [
             [(token: Token) => (token.type == TokenType.IDENTIFIER && token.value == "var"), this.parseNamespaceVariableStatement],
             [(token: Token) => (token.type == TokenType.FUNCTION), () => this.parseFunctionStatement(false)],
+            [(token: Token) => (token.type == TokenType.PROCESS), () => this.parseFunctionStatement(false)],
             [(token: Token) => (token.type == TokenType.SCHEMA), this.parseSchemaStatement]
         ];
     }
