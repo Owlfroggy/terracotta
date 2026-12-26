@@ -262,7 +262,8 @@ export class Type {
                         let thisParam = thisSig.params[p];
                         let otherParam = otherSig.params[p];
                         if (!thisParam.type[comparatorKey](otherParam.type)) return false;
-                        // TODO(namespaces): handle optionality and plurality for parameters
+                        if (thisParam.optional != otherParam.optional) return false;
+                        if (thisParam.plural != otherParam.plural) return false;
                     }
                 }
 

@@ -214,13 +214,21 @@ export class DictionaryTypeExpression<T extends Expression = Expression> extends
     ) {super(opener.startPos, closer.endPos);}
 }
 
+export class FunctionTypeParameterExpression extends Expression {
+    constructor(
+        public ellipses: Token | null,
+        public type: TypeExpression,
+        public questionMark: Token | null
+    ) { super(ellipses?.startPos ?? type.startPos, questionMark?.endPos ?? type.endPos); }
+}
+
 /**
  * Note: this also handles process types (`keyword` will be TokenType.PROCESS if this is a process type)
  */
 export class FunctionTypeExpression extends Expression {
     constructor(
         public keyword: Token,
-        public parameters: ListExpression<TypeExpression> | null,
+        public parameters: ListExpression<FunctionTypeParameterExpression> | null,
         public returnType: ListExpression<TypeExpression> | null,
     ) { super(keyword.startPos, returnType?.endPos ?? parameters?.endPos ?? keyword.endPos) }
 

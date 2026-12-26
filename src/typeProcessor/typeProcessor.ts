@@ -1483,10 +1483,10 @@ export class TypeProcessor {
                     // TODO(namespaces): prettier parameter names maybe?
                     params.push({
                         name: "p"+i,
-                        type: this.evaluateExplicitType(p,{allowVarType: true, allowEllipses: true, reportErrors: true}),
+                        type: this.evaluateExplicitType(p.type,{allowVarType: true, allowEllipses: false, reportErrors: true}),
                         // TODO(namespaces): handle optionality and plurality
-                        optional: false,
-                        plural: false,
+                        optional: !!p.questionMark,
+                        plural: !!p.ellipses,
                     });
                 }
             }

@@ -164,7 +164,7 @@ export class FunctionDefinition extends Definition implements TypeStringifiable,
             return keyword;
         let params = this.signatures[0].params;
         let returnTypeString = this.defaultReturnType.matches(Type.void) ? "" : `[${this.defaultReturnType.toString()}]`;
-        return `${keyword}(${params.map(p => p.type).join(", ")})${returnTypeString}`
+        return `${keyword}(${params.map(p => `${p.plural?'...':''}${p.type}${p.optional?'?':''}`).join(", ")})${returnTypeString}`
     }
 }
 
