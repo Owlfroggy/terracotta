@@ -1304,7 +1304,7 @@ export class LanguageServer {
                     if (frame.namespace) {
                         for (const [name, def] of frame.namespace.iterateMembers()) {
                             // namespaces parented to the global namespace need to be imported before they can be used
-                            if (def instanceof NamespaceDefinition && frame.namespace.isGlobalNamespace())
+                            if (def instanceof NamespaceDefinition && frame.namespace.isGlobalNamespace() && !(lastNamespace && def.isAncestorOf(lastNamespace)))
                                 continue;
                             items.push(generateDefinitionCompletion(name, def))
                         }

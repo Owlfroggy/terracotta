@@ -389,7 +389,7 @@ export class TypeProcessor {
             if (frame.namespace) {
                 let member = frame.namespace.getMember(value);
                 // global namespace members need to be imported before they can be used
-                if (member && !(member instanceof NamespaceDefinition && frame.namespace.isGlobalNamespace())) 
+                if (member && !(member instanceof NamespaceDefinition && frame.namespace.isGlobalNamespace() && !(lastNamespace && member.isAncestorOf(lastNamespace)))) 
                     return member;
 
                 // if we skipped some namespaces since multiple segments were

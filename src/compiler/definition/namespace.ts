@@ -249,6 +249,19 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 		return this.parent == null;
 	}
 
+	/** 
+	 * Note: In addition to doing the ancestor check, 
+	 * this returns true if `this == possibleDescendant`
+	 * and returns false if `possibleDescendant == null`
+	 */
+	isAncestorOf(possibleDescendant: NamespaceDefinition | null): boolean {
+		while (possibleDescendant != null) {
+			if (this == possibleDescendant) return true;
+			possibleDescendant = possibleDescendant.parent;
+		}
+		return false;
+	}
+
 	toTypeString(): string {
 		let displayName = "";
 		if (!this.identifier.startsWith("<")) { // bandaid fix of the century
