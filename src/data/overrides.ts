@@ -529,7 +529,7 @@ export const OVERRIDES: {
         "Fox Type": "type",
         "Has Weather Cycle": "hasCycle",
         "Apply Item Motion": "applyMotion",
-        "Clone Block Entities": "Clone Block Entities",
+        "Clone Block Entities": "cloneBlockEntities",
         "Hurt Hit Entities": "hurtHitEntities",
         "Reform On Impact": "reformOnImpact",
         "End of Lifespan": "despawnBehavior",
