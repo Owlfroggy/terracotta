@@ -1743,7 +1743,12 @@ export class CodeCompiler {
                     }
                 }
                 generatePath(assigneeExpr);
-                if (baseExpression == undefined) return [];
+                if (baseExpression == undefined) {
+                    // compile it anyway so errors are properly reported
+                    this.compileExpression(assigneeExpr,exprContext);
+                    return [];
+                }
+
 
                 // compile path
                 const walkPath = (currentAccessee: CodeValue, pathIndex: number) => {
