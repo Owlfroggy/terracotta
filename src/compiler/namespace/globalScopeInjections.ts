@@ -11,3 +11,8 @@ export const GLOBAL_SCOPE_INJECTIONS: {[name: string]: FunctionDefinition} = {
     csnd: CSND_CONSTRUCTOR,
     litem: LITEM_CONSTRUCTOR,
 }
+
+// make sure semantic highlighting doesnt override their special colors
+for (const def of Object.values(GLOBAL_SCOPE_INJECTIONS)) {
+    def.flags.dontSemanticHighlight = true;
+}

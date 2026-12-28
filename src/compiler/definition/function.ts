@@ -65,6 +65,14 @@ interface FunctionDefinitionFlags {
      * a type that could be used to access any number of compatbile functions
      */
     isVirtual?: boolean,
+
+
+    // language server stuff
+    /**
+     * If true, don't semantically color this as a function
+     * (used for functions like print and litem)
+     */
+    dontSemanticHighlight?: boolean,
 };
 
 export class FunctionDefinition extends Definition implements TypeStringifiable, UserDefinable {

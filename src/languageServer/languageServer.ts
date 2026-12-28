@@ -1,18 +1,18 @@
 import * as rpc from "vscode-jsonrpc/node.js"
 import * as AD from "../df/actiondump.ts"
 import * as fs from "node:fs/promises"
-import { CompletionItem, CompletionList, InitializeResult, MessageType, TextDocumentSyncKind, InitializeParams, CompletionParams, SignatureHelpParams, FileOperationRegistrationOptions, DefinitionParams, CreateFilesParams, RenameFilesParams, DeleteFilesParams, DidOpenTextDocumentParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidChangeWatchedFilesParams, URI, CompletionItemKind, SignatureInformation, SignatureHelp, MarkupContent, HoverParams, Hover, Location, FileChangeType, CompletionItemTag } from "vscode-languageserver";
+import { CompletionItem, CompletionList, InitializeResult, MessageType, TextDocumentSyncKind, InitializeParams, CompletionParams, SignatureHelpParams, FileOperationRegistrationOptions, DefinitionParams, CreateFilesParams, RenameFilesParams, DeleteFilesParams, DidOpenTextDocumentParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidChangeWatchedFilesParams, URI, CompletionItemKind, SignatureInformation, SignatureHelp, MarkupContent, HoverParams, Hover, Location, FileChangeType, CompletionItemTag, SemanticTokensParams, SemanticTokenTypes, DidChangeConfigurationNotification } from "vscode-languageserver";
 import { TrackedDocument } from "./trackedDocument.ts";
 import { WorkspaceManager } from "./workspaceManager.ts";
 import { ASTNode } from "../ast/astNode.ts";
-import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, CallOrStartExpression, Expression, GroupExpression, ListExpression, MissingExpression, MultiTypeAssignmentExpression, NamespacePathExpression, ParameterExpression, SelectionExpression, TypeAssignmentExpression, TypeExpression, VariableExpression } from "../ast/expression.ts";
+import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, CallOrStartExpression, Expression, FunctionTypeExpression, GroupExpression, ListExpression, MissingExpression, MultiTypeAssignmentExpression, NamespacePathExpression, ParameterExpression, SelectionExpression, TypeAssignmentExpression, TypeExpression, VariableExpression } from "../ast/expression.ts";
 import { DictTypeData, FuncTypeData, NamespaceTypeData, Type } from "../typeProcessor/type.ts";
 import { EnvironmentFrame, isVariableEntry, TypeProcessor, VariableEntry, VariableId, VariableScope } from "../typeProcessor/typeProcessor.ts";
-import { AssignmentStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, ImportStatement, NamespaceStatement, RepeatStatement } from "../ast/statement.ts";
+import { AssignmentStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, ImportStatement, NamespaceStatement, NamespaceVariableStatement, RepeatStatement } from "../ast/statement.ts";
 import { HeaderType, tcEventToDf } from "../compiler/codeCompiler.ts";
 import { StringExtraData, Token, TokenType } from "../ast/token.ts";
 import { getActionDocumentation, getDFParamString, getEventDocumentation, getValueDocumentation, visualizeNodeAncestors } from "./utils.ts";
-import { getAllowedParticleFields, isIdentifier, valueToTCString } from "../util/utils.ts";
+import { expressionizeIfBlock, getAllowedParticleFields, isIdentifier, valueToTCString } from "../util/utils.ts";
 import { DFCodeblockName, DFRank, tcTypeToDF } from "../df/constants.ts";
 import { OVERRIDES } from "../data/overrides.ts";
 import { BUILTIN_NAMESPACE_DEFAULT_STATES, FILTER_ACTIONS, REPEAT_ACTIONS, SELECT_ACTIONS } from "../compiler/namespace/builtins.ts";
@@ -25,7 +25,7 @@ import { BLOCK_OR_ITEM_IDS, KEYWORDS, PAR_MATERIAL_FIELD_TYPES, PARTICLE_FIELD_D
 import { setSlogCallback, setSnotifCallback, slog } from "./logging.ts";
 import { matchArgsToParams } from "../util/argValidation.ts";
 import { COMPILE_START_PROCESS } from "../compiler/namespace/compileCallFunction.ts";
-import { methodizeParameterSignatures } from "../compiler/namespace/utils.ts";
+import { getNamespaceMemberType, methodizeParameterSignatures } from "../compiler/namespace/utils.ts";
 import { TrackedScript } from "./trackedScript.ts";
 import { TrackedItemLibrary } from "./trackedItemLibrary.ts";
 import { MCNote } from "../util/note.ts";
@@ -543,6 +543,19 @@ function getNearestCallNode(node: ASTNode, typeProcessor: TypeProcessor, envFram
     }
 }
 
+enum TokenHighlight {
+    FUNCTION,
+    KEYWORD,
+    INTERFACE,
+    NAMESPACE,
+    PROPERTY,
+    VARIABLE,
+    CLASS,
+    PARAMETER,
+}
+
+// SemanticTokenTypes.
+
 export class LanguageServer {
     connection: rpc.MessageConnection;
     workspaces: Map<URI, WorkspaceManager> = new Map();
@@ -589,6 +602,15 @@ export class LanguageServer {
                     signatureHelpProvider: {
                         triggerCharacters: [",","("],
                     },
+                    semanticTokensProvider: {
+                        legend: {
+                            tokenTypes: Object.keys(TokenHighlight)
+                                .filter(key => Number.isNaN(Number(key)))
+                                .map(key => key.toLowerCase()),
+                            tokenModifiers: [],
+                        },
+                        full: true,
+                    },
                 }
             }
 
@@ -599,6 +621,150 @@ export class LanguageServer {
             }
 
             return response
+        })
+
+        // too lazy to make it incremental
+        // if this somehow becomes a bigger bottleneck than type analysis u can complain to me
+        conn.onRequest("textDocument/semanticTokens/full", (param: SemanticTokensParams) => {
+            if (!param.textDocument.uri.endsWith(".tc")) return {data: []};
+            let doc = this.getScriptFromUri(param.textDocument.uri);
+            if (!doc) return {data: []};
+
+            let typeProcessor = doc.workspace.typeProcessor;
+            
+            // note: atm there cannot be overlapping ranges and tokens cannot span more than one line.
+            // they can be added out of order tho; they get sorted at the end
+            const tokens: {startPos: number, endPos: number, tokenType: number}[] = [];
+
+            function highlightNode(node: ASTNode, tokenType: TokenHighlight) {
+                tokens.push({startPos: node.startPos, endPos: node.endPos, tokenType});
+            }
+
+            // highlight tokens
+            function recurse(node: ASTNode | ASTNode[]) {
+                if (Array.isArray(node)) {
+                    for (let n of node) recurse(n);
+                    return;
+                }
+
+                // vars for type based highlighting
+                let typeHighlightNode: ASTNode | null = null;
+                let typeHighlightType: Type | null = null;
+                let typeHighlightDef: Definition | VariableEntry | null = null;
+                let forceTypeHighlight = false;
+
+                if (node instanceof NamespaceVariableStatement) {
+                    highlightNode(node.keyword, TokenHighlight.KEYWORD);
+                }
+                else if (node instanceof CallOrStartExpression) {
+                    if (
+                        node.callee instanceof AtomicExpression 
+                        && (
+                            node.callee.token.type == TokenType.IDENTIFIER 
+                            || node.callee.token.type == TokenType.STRING_LITERAL
+                        )
+                    ) {
+                        highlightNode(node.callee.token, TokenHighlight.FUNCTION);
+                    }
+                }
+                else if (node instanceof NamespaceStatement && node.path instanceof NamespacePathExpression) {
+                    for (const segment of node.path.segments()) {
+                        highlightNode(segment,TokenHighlight.NAMESPACE);
+                    }
+                }
+                else if (node instanceof FunctionStatement) {
+                    highlightNode(node.name, TokenHighlight.FUNCTION)
+                }
+                else if (node instanceof EventStatement) {
+                    highlightNode(node.eventName, TokenHighlight.FUNCTION)
+                }
+                else if (node instanceof FunctionTypeExpression) {
+                    highlightNode(node.keyword, TokenHighlight.CLASS)
+                }
+                // action tag names
+                else if (
+                    node instanceof BinaryExpression 
+                    && node.left instanceof AtomicExpression && node.operator.type == TokenType.EQUALS
+                    && node.parent instanceof ListExpression && node.parent.parent instanceof CallExpression
+                ) {
+                    highlightNode(node.left,TokenHighlight.PARAMETER);
+                }
+                else if (node instanceof ImportStatement && node.path instanceof NamespacePathExpression) {
+                    let segments = node.path.segments().toArray();
+                    let currentDef: Definition | undefined = typeProcessor.globalNamespace;
+                    for (let i = 0; i < segments.length; i++) {
+                        if (currentDef instanceof NamespaceDefinition) 
+                            currentDef = currentDef?.getMember(segments[i].value);
+                        else 
+                            currentDef = undefined;
+
+                        if (currentDef instanceof NamespaceDefinition) {
+                            highlightNode(segments[i],TokenHighlight.NAMESPACE);
+                        } else if (currentDef instanceof Definition && currentDef.parent instanceof NamespaceDefinition) {
+                            typeHighlightNode = segments[i];
+                            typeHighlightType = getNamespaceMemberType(currentDef.parent,segments[i].value);
+                            typeHighlightDef = currentDef;
+                            forceTypeHighlight = true;
+                        }
+                    }
+                }
+
+
+                // type-based highlighting stuff
+                if (node instanceof AtomicExpression && node.token.type == TokenType.IDENTIFIER) {
+                    typeHighlightNode = node;
+                    typeHighlightType = typeProcessor.evaluateExpression(node);
+                    typeHighlightDef = typeProcessor.resolveIdentifier(node.token);
+                }
+                else if (node instanceof AccessExpression) {
+                    typeHighlightNode = node.propertyName;
+                    let accesseeType = typeProcessor.evaluateExpression(node.accessee);
+                    typeHighlightType = accesseeType.getPropertyType(node.propertyName.value,typeProcessor);
+                    typeHighlightDef = accesseeType.getPropertyDefinition(node.propertyName.value, typeProcessor);
+                }
+                if (typeHighlightNode && typeHighlightType && typeHighlightDef) {
+                    if (typeHighlightType.matches(Type.function) && (forceTypeHighlight || !(typeHighlightType.data as FuncTypeData).definition.flags.dontSemanticHighlight)) {
+                        highlightNode(typeHighlightNode, TokenHighlight.FUNCTION);
+                    } else if (typeHighlightType.matches(Type.namespace) && !(typeHighlightType.data as NamespaceTypeData).namespace.flags.isClosed) {
+                        highlightNode(typeHighlightNode, TokenHighlight.NAMESPACE)
+                    } else if (isVariableEntry(typeHighlightDef)) {
+                        highlightNode(typeHighlightNode, TokenHighlight.VARIABLE);
+                    } else if (typeHighlightDef.isPropertyDefinition()) {
+                        highlightNode(typeHighlightNode, TokenHighlight.PROPERTY);
+                    } else if (typeHighlightDef.isNamespaceVariableDefinition() && !(node instanceof AtomicExpression)) {
+                        highlightNode(typeHighlightNode, TokenHighlight.PROPERTY);
+                    }
+                }
+
+
+                for (let c of node.children) recurse(c);
+            }
+            recurse(doc.compiler.ast);
+
+            // slog("TOKENS: ",tokens.length);
+
+
+            // pack them into the evil data array
+            tokens.sort((a, b) => a.startPos - b.startPos);
+            let data: number[] = [];
+            let previousLine = 0;
+            let previousCharacter = 0;
+            for (const token of tokens) {
+                const position = doc.indexToLinePosition(token.startPos);
+                const deltaLine = position.line - previousLine;
+                data.push(
+                    deltaLine,
+                    deltaLine == 0 ? position.character - previousCharacter : position.character,
+                    token.endPos - token.startPos,
+                    token.tokenType,
+                    0,
+                );
+                previousLine = position.line;
+                previousCharacter = position.character;
+            }
+
+
+            return {data};
         })
 
         conn.onRequest("textDocument/definition",(param: DefinitionParams) => {
@@ -1370,6 +1536,8 @@ export class LanguageServer {
 
             return response
         })
+
+        
 
         //==========[ special requests ]=========\\
         conn.onRequest("terracotta/convertValues", (param: string[]) => {
