@@ -1,12 +1,12 @@
 import * as rpc from "vscode-jsonrpc/node.js"
 import * as AD from "../df/actiondump.ts"
 import * as fs from "node:fs/promises"
-import { CompletionItem, CompletionList, InitializeResult, MessageType, TextDocumentSyncKind, InitializeParams, CompletionParams, SignatureHelpParams, FileOperationRegistrationOptions, DefinitionParams, CreateFilesParams, RenameFilesParams, DeleteFilesParams, DidOpenTextDocumentParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidChangeWatchedFilesParams, URI, CompletionItemKind, SignatureInformation, SignatureHelp, MarkupContent, HoverParams, Hover, Location, FileChangeType, CompletionItemTag, SemanticTokensParams, SemanticTokenTypes, DidChangeConfigurationNotification } from "vscode-languageserver";
+import { CompletionItem, CompletionList, InitializeResult, MessageType, TextDocumentSyncKind, InitializeParams, CompletionParams, SignatureHelpParams, FileOperationRegistrationOptions, DefinitionParams, CreateFilesParams, RenameFilesParams, DeleteFilesParams, DidOpenTextDocumentParams, DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidChangeWatchedFilesParams, URI, CompletionItemKind, SignatureInformation, SignatureHelp, MarkupContent, HoverParams, Hover, Location, FileChangeType, CompletionItemTag, SemanticTokensParams, SemanticTokenTypes, DidChangeConfigurationNotification, InsertTextMode, InsertTextFormat } from "vscode-languageserver";
 import { TrackedDocument } from "./trackedDocument.ts";
 import { WorkspaceManager } from "./workspaceManager.ts";
 import { ASTNode } from "../ast/astNode.ts";
-import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, CallOrStartExpression, Expression, FunctionTypeExpression, GroupExpression, ListExpression, MissingExpression, MultiTypeAssignmentExpression, NamespacePathExpression, ParameterExpression, SelectionExpression, TypeAssignmentExpression, TypeExpression, VariableExpression } from "../ast/expression.ts";
-import { DictTypeData, FuncTypeData, NamespaceTypeData, Type } from "../typeProcessor/type.ts";
+import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, CallOrStartExpression, ChunkExpression, Expression, FunctionTypeExpression, GroupExpression, ListExpression, MissingExpression, MultiTypeAssignmentExpression, NamespacePathExpression, NamespaceTypeExpression, ParameterExpression, SelectionExpression, TypeAssignmentExpression, TypeExpression, VariableExpression } from "../ast/expression.ts";
+import { DictTypeData, FuncTypeData, MultiValueTypeData, NamespaceTypeData, Type } from "../typeProcessor/type.ts";
 import { EnvironmentFrame, isVariableEntry, TypeProcessor, VariableEntry, VariableId, VariableScope } from "../typeProcessor/typeProcessor.ts";
 import { AssignmentStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, ImportStatement, NamespaceStatement, NamespaceVariableStatement, RepeatStatement } from "../ast/statement.ts";
 import { HeaderType, tcEventToDf } from "../compiler/codeCompiler.ts";
@@ -36,6 +36,7 @@ import { PropertyDefinition } from "../compiler/definition/property.ts";
 import { Definition } from "../compiler/definition/base.ts";
 import { NamespaceDefinition } from "../compiler/definition/namespace.ts";
 import { NamespaceVariableDefinition } from "../compiler/definition/namespaceVariable.ts";
+import { existsSync } from "@std/fs/exists";
 
 type ServerTCConfiguration = {
     dfRank: DFRank,
@@ -471,6 +472,12 @@ const typeNameCompletions: CompletionItem[] = Object.entries(Type).map(([k, v]) 
 const keywordCompletions: CompletionItem[] = KEYWORDS.map(kw => ({
     label: kw,
     kind: CompletionItemKind.Keyword
+}));
+
+const namespaceBodyKeywordCompletions: CompletionItem[] = ["namespace","schema","var","function","process"].map(kw => ({
+    label: kw,
+    kind: CompletionItemKind.Keyword,
+    sortText: "\uFFFF"+kw
 }));
 
 const particleFieldCompletions: {[field: string]: CompletionItem} = Object.fromEntries(
@@ -1178,6 +1185,62 @@ export class LanguageServer {
                     excludeName: node instanceof Token ? node.value : undefined,
                 }));
             }
+            // special stuff in namespace bodies
+            else if (
+                (node instanceof ChunkExpression && (node.parent instanceof NamespaceStatement || node.parent instanceof NamespaceTypeExpression))
+                || (node instanceof Token && node.parent instanceof ChunkExpression && (node.parent.parent instanceof NamespaceStatement || node.parent.parent instanceof NamespaceTypeExpression))
+                // most beautiful condition ive ever written
+                || (node instanceof Token && node.parent instanceof AtomicExpression && node.parent.parent instanceof ExpressionStatement && node.parent.parent.parent instanceof ChunkExpression && (node.parent.parent.parent.parent instanceof NamespaceStatement || node.parent.parent.parent.parent instanceof NamespaceTypeExpression))
+            ) {
+                includeGenerics = false;
+                items.push(...namespaceBodyKeywordCompletions);
+                let namespace = doc.workspace.typeProcessor.getNodeFrame(node).getRelevantNamespace();
+                let schemaType = namespace.getSchemaType();
+                if (schemaType?.matches(Type.namespace)) {
+                    let schema = (schemaType.data as NamespaceTypeData).namespace;
+                    for (const [key, def] of schema.iterateMembers()) {
+                        // dont prompt creation of members that already exist and are explicitly defined
+                        let existingMember = namespace.getMember(key);
+                        if (
+                            existingMember?.isUserDefinable()
+                            && existingMember.astNode != undefined
+                            && (Array.isArray(existingMember.astNode) ? existingMember.astNode : [existingMember.astNode])
+                                .some(memberNode => namespace.astNode.some(namespaceNode => memberNode.isChildOf(namespaceNode)))
+                        ) continue;
+
+                        if (def.isNamespaceVariableDefinition()) {
+                            items.push({
+                                label: key,
+                                kind: CompletionItemKind.Variable,
+                                insertTextFormat: InsertTextFormat.Snippet,
+                                insertText: `var ${key} = $1;$0`
+                            })
+                        } else if (def.isFunctionDefinition()) {
+                            let keywordString = def.flags.isProcess ? "process" : "function";
+                            let paramStrings: string[] = [];
+                            for (const p of def.signatures[0].params) {
+                                paramStrings.push(`${p.plural?'...':''}${p.name}${p.optional?'?':''}: ${p.type}`);
+                            }
+                            let returnTypeString = def.defaultReturnType.matches(Type.void) ? '' : `: ${def.defaultReturnType.toString()}`;
+                            items.push({
+                                label: key,
+                                kind: CompletionItemKind.Function,
+                                insertTextFormat: InsertTextFormat.Snippet,
+                                insertText: `${keywordString} ${key}(${paramStrings.join(", ")})${returnTypeString} {\n\t$0\n}`,
+                                insertTextMode: InsertTextMode.adjustIndentation
+                            })
+                        } else if (def.isNamespaceDefinition()) {
+                            items.push({
+                                label: key,
+                                kind: CompletionItemKind.Module,
+                                insertTextFormat: InsertTextFormat.Snippet,
+                                insertText: `namespace ${key} {\n\t$0\n}`,
+                                insertTextMode: InsertTextMode.adjustIndentation
+                            })
+                        }
+                    }
+                }
+            }
             // types if ur inside a type expression
             else if (
                 node instanceof TypeAssignmentExpression 
@@ -1202,7 +1265,6 @@ export class LanguageServer {
                     }
                 ))
             }
-
             // action names in a select/filter statement
             else if (
                 (node instanceof SelectionExpression && node.keyword.endPos < index && index <= node.endPos) || 
