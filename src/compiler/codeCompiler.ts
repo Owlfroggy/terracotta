@@ -2,7 +2,7 @@ import { ASTNode, RootNode } from "../ast/astNode.ts";
 import { AssignmentStatement, DoStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, IfStatement, RepeatStatement, ReturnStatement, PerSelectedStatement, SingleKeywordStatement, Statement, WhileStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement, SchemaStatement } from "../ast/statement.ts";
 import { Token, TokenType } from "../ast/token.ts";
 import { isVariableEntry, TypeProcessor, VariableScope } from "../typeProcessor/typeProcessor.ts";
-import { getOrCreateDictLayer, getOrCreateMapLayer, isIdentifier, ps, tcParseNumber, toNameCase, upperFirst } from "../util/utils.ts";
+import { getIntangibilityError, getOrCreateDictLayer, getOrCreateMapLayer, isIdentifier, ps, tcParseNumber, toNameCase, upperFirst } from "../util/utils.ts";
 import { ActionBlock, BracketBlock, BracketDirection, BracketType, CodeBlock, ElseBlock, EventBlock, SubActionBlock } from "./codeBlock.ts";
 import * as fflate from "fflate";
 import * as AD from "../df/actiondump.ts";
@@ -836,20 +836,21 @@ export class CodeCompiler {
         }
         else if (mode == "member" && typeof accessor == "string") {
             let accesseeType = accessee.getType(this.env.types);
+            let accesseeNamespace: NamespaceDefinition | undefined = (accesseeType.data as NamespaceTypeData)?.namespace;
             let definition = accesseeType.getPropertyDefinition(accessor, this.env.types);
             if (definition == undefined) {
                 // todo: special error messages for if the namespace is a player action or game action or whatever
-                let name: string
+                let error: string;
                 if (accessee instanceof NamespaceValue) {
-                    name = `'${accessee.namespace.getStringifiedPath()}'`;
+                    error = `'${accessor}' is not a property of '${accessee.namespace.getStringifiedPath()}'`;
+                } else if (accesseeNamespace) {
+                    error = `'${accessor}' is not a property of this namespace`;
                 } else {
-                    name = accesseeType.name
+                    error = `'${accessor}' is not a property of ${accesseeType.name}`;
                 }
-                this.reportError(
-                    expression.propertyName,
-                    `'${accessor}' is not a property of ${name}`,
-                    accessee
-                )
+
+                this.reportError(expression.propertyName, error, accessee)
+                
                 return false;
             }
 
@@ -1662,21 +1663,14 @@ export class CodeCompiler {
                 }
                 for (let v of values) {
                     let vType = v.getType(this.env.types);
+                    let errorMessage = getIntangibilityError(vType,"stored in variables");
                     if (!Type.assignableTypes.has(vType.name)){
-                        this.reportError(
-                            s.rightValue,
-                            `Type '${vType.name}' cannot be stored in variables`
-                        );
+                        this.reportError(s.rightValue, errorMessage);
                         return [];
                     }
         
                     if (!(v.isTangible())) {
-                        this.reportError(
-                            v.astNode ?? s.rightValue,
-                            `${v.constructor.name} cannot be stored in variables`,
-                            v
-                        );
-                        
+                        this.reportError(v.astNode ?? s.rightValue, errorMessage, v);
                         return [];
                     }
                 }

@@ -7,7 +7,7 @@ import { ParameterSignature, ParameterSignatureEntry } from "../compiler/definit
 import { getImprovedErrorNode } from "../error/errorUtils.ts";
 import { Type } from "../typeProcessor/type.ts";
 import { binaryIsNamedArgument } from "./astUtils.ts";
-import { ps } from "./utils.ts";
+import { getIntangibilityError, ps } from "./utils.ts";
 
 /** @returns an array where the index represents an argument's index and the value represents 
  * the index of the parameter it corresponds to
@@ -125,7 +125,7 @@ export function validateArguments(args: CodeValue[], callNode: CallExpression | 
                 // dont error for missing values
             }
             else if (!(argValue.isTangible())) {
-                errors.push([argExpressions[argIndex],`${argValue.constructor.name} cannot be passed to functions`]);
+                errors.push([argExpressions[argIndex],getIntangibilityError(argValue.getType(ctx.types), "passed to functions")]);
             }
             else if (param.type.matches(Type.var) && !((argValue instanceof VariableValue && !argValue.isTempVar) || argValue instanceof BucketVariableValue)) {
                 errors.push([argExpressions[argIndex],`Expected a standalone variable for parameter '${param.name}'`]);

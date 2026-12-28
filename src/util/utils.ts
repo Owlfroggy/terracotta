@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { FoldingRangeRefreshRequest, LSPErrorCodes, URI} from "vscode-languageserver";
-import { Type } from "../typeProcessor/type.ts";
+import { FuncTypeData, Type } from "../typeProcessor/type.ts";
 import { AccessExpression, AtomicExpression, BinaryExpression, CallExpression, Expression } from "../ast/expression.ts";
 import { TokenType } from "../ast/token.ts";
 import { CodeValue, MissingValue, NumberValue, TangibleValue, VariableValue } from "../compiler/codeValue.ts";
@@ -228,4 +228,15 @@ export function isIdentifier(str: string) {
 
 export function normalizeLineEndings(str: string) {
     return str.replace(/\r\n|\r/g, '\n');
+}
+
+export function getIntangibilityError(type: Type, action: string): string {
+    if (type.matches(Type.function)) {
+        let data = type.data as FuncTypeData;
+        return `This ${data.definition.flags.isProcess ? "process" : "function"} cannot be ${action}`;
+    } else if (type.matches(Type.namespace)) {
+        return `This namespace cannot be ${action}`
+    } else {
+        return `Type '${type.name}' cannot be ${action}`;
+    }
 }
