@@ -1195,7 +1195,7 @@ export class LanguageServer {
                 }
                 if (relevantNamespace != null) {
                     for (const [ident, def] of relevantNamespace.iterateMembers()) {
-                        if (!def.isNamespaceDefinition() || (statement instanceof NamespaceStatement && def.flags.isClosed)) continue;
+                        if (statement instanceof NamespaceStatement && (!def.isNamespaceDefinition() || statement instanceof NamespaceStatement && def.flags.isClosed)) continue;
                         // if this single case in the only thing declaring a certain namespace,
                         // hide this entry since it will only get in the way
                         if (
