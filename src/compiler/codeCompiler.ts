@@ -484,6 +484,8 @@ export class CodeCompiler {
                 continue;
             }
             else if (s instanceof ExpressionStatement && s.expression instanceof VariableExpression) {
+                if (s.parent?.parent instanceof NamespaceStatement)
+                    this.reportError(s, `${toNameCase(s.expression.scope.value)} variables cannot be declared inside namespaces${s.expression.scope.type!=TokenType.SAVED?'. Try using the \`var\` keyword instead':''}`);
                 continue;
             }
             else if (s instanceof ImportStatement) {
@@ -1446,6 +1448,14 @@ export class CodeCompiler {
         let keyword = declareStatement.keyword;
         let s = declareStatement.subStatement;
         let varExpressions: Expression[] = [];
+
+        if (declareStatement.parent?.parent instanceof NamespaceStatement) {
+            if (s instanceof ExpressionStatement && s.expression instanceof VariableExpression) {
+                this.reportError(declareStatement.keyword, `${toNameCase(s.expression.scope.value)} variables cannot be declared inside namespaces${s.expression.scope.type!=TokenType.SAVED?'. Try using the \`var\` keyword instead':''}`);
+            } else {
+                this.reportError(declareStatement.keyword, "Declare statement is not allowed inside namespaces")
+            }
+        }
             
         // error for applying 'declare' to invalid places
         if (s instanceof ExpressionStatement && s.expression instanceof VariableExpression) {
