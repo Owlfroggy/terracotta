@@ -261,6 +261,7 @@ export class Type {
                     for (let p = 0; p < thisSig.params.length; p++) {
                         let thisParam = thisSig.params[p];
                         let otherParam = otherSig.params[p];
+                        if (thisParam.name != otherParam.name) return false;
                         if (!thisParam.type[comparatorKey](otherParam.type)) return false;
                         if (thisParam.optional != otherParam.optional) return false;
                         if (thisParam.plural != otherParam.plural) return false;

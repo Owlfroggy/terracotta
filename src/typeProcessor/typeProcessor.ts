@@ -1480,15 +1480,23 @@ export class TypeProcessor {
             if (expression.type.parameters) {
                 let i = 0;
                 for (const p of expression.type.parameters.elements) {
+                    let type = (
+                        p.assignedType 
+                        ? this.evaluateExplicitType(p.assignedType.type,{allowVarType: true, allowEllipses: false, reportErrors: true})
+                        : Type.any
+                    );
                     i++;
-                    // TODO(namespaces): prettier parameter names maybe?
                     params.push({
-                        name: "p"+i,
-                        type: this.evaluateExplicitType(p.type,{allowVarType: true, allowEllipses: false, reportErrors: true}),
-                        // TODO(namespaces): handle optionality and plurality
-                        optional: !!p.questionMark,
+                        name: p.name.value,
+                        type: type,
+                        optional: !!p.optionalMarker,
                         plural: !!p.ellipses,
                     });
+
+                    // error for default value
+                    if (p.defaultValue) {
+                        this.reportError(p.defaultValue,"Parameters in function types cannot specify default values");
+                    }
                 }
             }
             def.withSignatures([{params: params}]);

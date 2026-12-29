@@ -4,7 +4,7 @@ import { FunctionStatement } from "../../ast/statement.ts";
 import { Action } from "../../df/actiondump.ts";
 import { Type } from "../../typeProcessor/type.ts";
 import type { TypeProcessor } from "../../typeProcessor/typeProcessor.ts";
-import { expressionizeIfBlock } from "../../util/utils.ts";
+import { expressionizeIfBlock, isIdentifier, valueToTCString } from "../../util/utils.ts";
 import { CodeBlock } from "../codeBlock.ts";
 import { EvaluationContext } from "../codeCompiler.ts";
 import { CodeValue, EmptyValue, TangibleValue } from "../codeValue.ts";
@@ -171,8 +171,9 @@ export class FunctionDefinition extends Definition implements TypeStringifiable,
         if (!this.flags.isReferenceable || this.signatures.length != 1) 
             return keyword;
         let params = this.signatures[0].params;
+        let paramsString = params.map(p => `${p.plural?'...':''}${isIdentifier(p.name) ? p.name : valueToTCString(p.name)}: ${p.type}${p.optional?'?':''}`).join(", ");
         let returnTypeString = this.defaultReturnType.matches(Type.void) ? "" : `[${this.defaultReturnType.toString()}]`;
-        return `${keyword}(${params.map(p => `${p.plural?'...':''}${p.type}${p.optional?'?':''}`).join(", ")})${returnTypeString}`
+        return `${keyword}(${paramsString})${returnTypeString}`
     }
 }
 

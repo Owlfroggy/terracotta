@@ -1,6 +1,6 @@
 import { NumberLike } from "nbtify";
 import { ASTNode, RootNode } from "../ast/astNode.ts";
-import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression, NamespacePathExpression, FunctionTypeExpression, NamespaceTypeExpression, FunctionTypeParameterExpression } from "../ast/expression.ts";
+import { BinaryExpression, Expression, AtomicExpression, GroupExpression, MissingExpression, ListExpression, CallExpression, AccessExpression, ChunkExpression, VariableExpression, CallOrStartExpression, TypeExpression, TypeAssignmentExpression, ParameterExpression, MultiTypeAssignmentExpression, DictionaryEntryExpression, DictionaryExpression, UnaryPrefixExpression, BracketedAccessExpression, TypecastExpression, DictionaryTypeExpression, DictionaryTypeEntryExpression, PerSelectedExpression, SelectionExpression, NamespacePathExpression, FunctionTypeExpression, NamespaceTypeExpression } from "../ast/expression.ts";
 import { EventStatement, ExpressionStatement, RepeatStatement, ReturnStatement, SingleKeywordStatement, Statement, FunctionStatement, IfStatement, WhileStatement, ForStatement, DoStatement, AssignmentStatement, PerSelectedStatement, DeclareStatement, IncrementStatement, NamespaceStatement, NamespaceVariableStatement, ImportStatement, SchemaStatement } from "../ast/statement.ts";
 import { Token, TokenType, BindingPower } from "../ast/token.ts";
 import { ErrorPositionMode, ErrorType, TCError, TCNodeError } from "../error/error.ts";
@@ -619,25 +619,12 @@ export class Parser {
         return new DictionaryTypeExpression(opener, entries, overflowTypes, closer);
     }
 
-    parseFunctionTypeParameterExpression = (): FunctionTypeParameterExpression | null => {
-        let ellipses: Token | null = null;
-        if (this.currentToken().type == TokenType.ELLIPSES) ellipses = this.consume();
-
-        let type = this.parseTypeExpression();
-        if (!type) return null;
-        
-        let questionMark: Token | null = null;
-        if (this.currentToken().type == TokenType.QUESTION) questionMark = this.consume();
-
-        return new FunctionTypeParameterExpression(ellipses, type, questionMark);
-    }
-
     parseFunctionTypeExpression = (): FunctionTypeExpression => {
         let keyword = this.consume();
         
-        let params: ListExpression<FunctionTypeParameterExpression> | null = null;
+        let params: ListExpression<ParameterExpression> | null = null;
         if (this.currentToken().type == TokenType.OPEN_PAREN) {
-            params = this.parseTypedListExpression(TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN, TokenType.COMMA, this.parseFunctionTypeParameterExpression);
+            params = this.parseTypedListExpression(TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN, TokenType.COMMA, this.parseParameterExpression);
         }
 
         let returnTypes: ListExpression<TypeExpression> | null = null;
