@@ -550,6 +550,75 @@ function getNearestCallNode(node: ASTNode, typeProcessor: TypeProcessor, envFram
     }
 }
 
+/**
+ * Returns the type and definition associated with a given ASTNode
+ * This is the function that powers the lookups involved in gotodef, hover, etc.
+ */
+function getNodeDefInfo(node: ASTNode, typeProcessor: TypeProcessor): [def: Definition | VariableEntry, type: Type] | [null, null] {
+    let type: Type | null = null;
+    let def: VariableEntry | Definition | null = null;
+    let getVarEntryOf: VariableId | undefined;
+
+    // type-based highlighting stuff
+    if (node instanceof Token && node.type == TokenType.IDENTIFIER && node.parent instanceof AtomicExpression) {
+        def = typeProcessor.resolveIdentifier(node);
+        type = typeProcessor.evaluateExpression(node.parent);
+        // if this declaration doesn't have an ast node, find one that does
+        if (isVariableEntry(def) && !def.astNode) getVarEntryOf = def.id;
+    }
+    else if (node instanceof Token && node.type == TokenType.IDENTIFIER && node.parent instanceof AccessExpression) {
+        let accesseeType = typeProcessor.evaluateExpression(node.parent.accessee);
+        type = accesseeType.getPropertyType(node.value,typeProcessor);
+        def = accesseeType.getPropertyDefinition(node.value, typeProcessor);
+    }
+    else if (node instanceof Token && node.parent instanceof VariableExpression && node.keyInParent == 'name') {
+        getVarEntryOf = node.parent.getVarId();
+    }
+    else if (node instanceof Token && node.parent instanceof CallOrStartExpression && node.keyInParent == "callee") {
+        let type = node.parent.keyword.type == TokenType.CALL ? "functions" : "processes"
+        // TODO(namespaces): update this
+        def = typeProcessor.globalFrame.namespace![type][node.value]?.[0] ?? null;
+    }
+    else if (node instanceof Token && node.type == TokenType.IDENTIFIER && node.parent instanceof NamespacePathExpression) {
+        let segments = node.parent.segments().toArray();
+
+        // take into account that u might be inside of a namespace statement and therefore
+        // need to process relative to that namespace's location
+        let currentDef: Definition | undefined = typeProcessor.globalNamespace;
+        if (node.parent.parent instanceof NamespaceStatement) {
+            let frame = typeProcessor.getNodeFrame(node.parent.parent.chunk);
+            if (frame.namespace) {
+                currentDef = frame.namespace;
+                for (let i = 0; i < segments.length; i++) {
+                    if (!currentDef.parent) break;
+                    currentDef = currentDef.parent;
+                }
+            };
+        }
+
+        for (let i = 0; i < segments.length; i++) {
+            if (currentDef instanceof NamespaceDefinition) 
+                currentDef = currentDef?.getMember(segments[i].value);
+            else 
+                currentDef = undefined;
+
+            if (!currentDef) break;
+
+            if (currentDef.parent instanceof NamespaceDefinition) {
+                type = getNamespaceMemberType(currentDef.parent,segments[i].value);
+                def = currentDef;
+                if (segments[i] == node) break;
+            }
+        }
+    }
+    if (getVarEntryOf) {
+        def = typeProcessor.getNodeFrame(node).getVariableEntry(getVarEntryOf, node.startPos, {requireASTNode: true});
+        if (def) type = def.type
+    }
+    if (!def || !type) return [null, null];
+    return [def, type];
+}
+
 enum TokenHighlight {
     FUNCTION,
     KEYWORD,
@@ -560,8 +629,6 @@ enum TokenHighlight {
     CLASS,
     PARAMETER,
 }
-
-// SemanticTokenTypes.
 
 export class LanguageServer {
     connection: rpc.MessageConnection;
@@ -655,9 +722,7 @@ export class LanguageServer {
                 }
 
                 // vars for type based highlighting
-                let typeHighlightNode: ASTNode | null = null;
-                let typeHighlightType: Type | null = null;
-                let typeHighlightDef: Definition | VariableEntry | null = null;
+                let typeHighlightNode: Token | null = null;
                 let forceTypeHighlight = false;
 
                 if (node instanceof NamespaceVariableStatement) {
@@ -699,52 +764,32 @@ export class LanguageServer {
                 ) {
                     highlightNode(node.left,TokenHighlight.PARAMETER);
                 }
-                else if (node instanceof ImportStatement && node.path instanceof NamespacePathExpression) {
-                    let segments = node.path.segments().toArray();
-                    let currentDef: Definition | undefined = typeProcessor.globalNamespace;
-                    for (let i = 0; i < segments.length; i++) {
-                        if (currentDef instanceof NamespaceDefinition) 
-                            currentDef = currentDef?.getMember(segments[i].value);
-                        else 
-                            currentDef = undefined;
-
-                        if (currentDef instanceof NamespaceDefinition) {
-                            highlightNode(segments[i],TokenHighlight.NAMESPACE);
-                        } else if (currentDef instanceof Definition && currentDef.parent instanceof NamespaceDefinition) {
-                            typeHighlightNode = segments[i];
-                            typeHighlightType = getNamespaceMemberType(currentDef.parent,segments[i].value);
-                            typeHighlightDef = currentDef;
-                            forceTypeHighlight = true;
-                        }
-                    }
-                }
-
 
                 // type-based highlighting stuff
                 if (node instanceof AtomicExpression && node.token.type == TokenType.IDENTIFIER) {
-                    typeHighlightNode = node;
-                    typeHighlightType = typeProcessor.evaluateExpression(node);
-                    typeHighlightDef = typeProcessor.resolveIdentifier(node.token);
-                }
-                else if (node instanceof AccessExpression) {
+                    typeHighlightNode = node.token;
+                } else if (node instanceof AccessExpression) {
                     typeHighlightNode = node.propertyName;
-                    let accesseeType = typeProcessor.evaluateExpression(node.accessee);
-                    typeHighlightType = accesseeType.getPropertyType(node.propertyName.value,typeProcessor);
-                    typeHighlightDef = accesseeType.getPropertyDefinition(node.propertyName.value, typeProcessor);
+                } else if (node instanceof Token && node.parent instanceof NamespacePathExpression) {
+                    typeHighlightNode = node;
                 }
-                if (typeHighlightNode && typeHighlightType && typeHighlightDef) {
-                    if (typeHighlightType.matches(Type.function) && (forceTypeHighlight || !(typeHighlightType.data as FuncTypeData).definition.flags.dontSemanticHighlight)) {
-                        highlightNode(typeHighlightNode, TokenHighlight.FUNCTION);
-                    } else if (isVariableEntry(typeHighlightDef) && typeHighlightDef.astNode instanceof ParameterExpression) {
-                        highlightNode(typeHighlightNode, TokenHighlight.PARAMETER);
-                    } else if (typeHighlightType.matches(Type.namespace) && !(typeHighlightType.data as NamespaceTypeData).namespace.flags.isClosed) {
-                        highlightNode(typeHighlightNode, TokenHighlight.NAMESPACE)
-                    } else if (isVariableEntry(typeHighlightDef)) {
-                        highlightNode(typeHighlightNode, TokenHighlight.VARIABLE);
-                    } else if (typeHighlightDef.isPropertyDefinition()) {
-                        highlightNode(typeHighlightNode, TokenHighlight.PROPERTY);
-                    } else if (typeHighlightDef.isNamespaceVariableDefinition() && !(node instanceof AtomicExpression)) {
-                        highlightNode(typeHighlightNode, TokenHighlight.PROPERTY);
+                
+                if (typeHighlightNode) {
+                    let [typeHighlightDef, typeHighlightType] = getNodeDefInfo(typeHighlightNode, doc?.workspace.typeProcessor!);
+                    if (typeHighlightType && typeHighlightDef) {
+                        if (typeHighlightType.matches(Type.function) && (forceTypeHighlight || !(typeHighlightType.data as FuncTypeData).definition.flags.dontSemanticHighlight)) {
+                            highlightNode(typeHighlightNode, TokenHighlight.FUNCTION);
+                        } else if (isVariableEntry(typeHighlightDef) && typeHighlightDef.astNode instanceof ParameterExpression) {
+                            highlightNode(typeHighlightNode, TokenHighlight.PARAMETER);
+                        } else if (typeHighlightType.matches(Type.namespace) && !(typeHighlightType.data as NamespaceTypeData).namespace.flags.isClosed) {
+                            highlightNode(typeHighlightNode, TokenHighlight.NAMESPACE)
+                        } else if (isVariableEntry(typeHighlightDef)) {
+                            highlightNode(typeHighlightNode, TokenHighlight.VARIABLE);
+                        } else if (typeHighlightDef.isPropertyDefinition()) {
+                            highlightNode(typeHighlightNode, TokenHighlight.PROPERTY);
+                        } else if (typeHighlightDef.isNamespaceVariableDefinition() && !(node instanceof AtomicExpression)) {
+                            highlightNode(typeHighlightNode, TokenHighlight.PROPERTY);
+                        }
                     }
                 }
 
@@ -788,44 +833,43 @@ export class LanguageServer {
             let node = doc.getAstNodeAtIndex(index);
             if (node == null) return; // todo: this is bad
 
-            let result: Location | null = null;
-
-            let resolved: VariableEntry | Definition | null = null;
-            let getVarEntryOf: VariableId | undefined;
-            if (node instanceof Token && node.type == TokenType.IDENTIFIER && node.parent instanceof AtomicExpression) {
-                resolved = doc.workspace.typeProcessor.resolveIdentifier(node);
-                // if this declaration doesn't have an ast node, find one that does
-                if (isVariableEntry(resolved) && !resolved.astNode) getVarEntryOf = resolved.id;
-            }
-            else if (node instanceof Token && node.parent instanceof VariableExpression && node.keyInParent == 'name') {
-                getVarEntryOf = node.parent.getVarId();
-            }
-            else if (node instanceof Token && node.parent instanceof CallOrStartExpression && node.keyInParent == "callee") {
-                let type = node.parent.keyword.type == TokenType.CALL ? "functions" : "processes"
-                resolved = doc.workspace.typeProcessor.globalFrame.namespace![type][node.value]?.[0] ?? null;
-            }
-            if (getVarEntryOf) {
-                resolved = doc.workspace.typeProcessor.getNodeFrame(node).getVariableEntry(getVarEntryOf, node.startPos, {requireASTNode: true});
-            }
+            let [resolved] = getNodeDefInfo(node, doc.workspace.typeProcessor);
             if (!resolved) return;
 
-            if (
-                (resolved instanceof FunctionDefinition || isVariableEntry(resolved)) 
-                && resolved 
-                && resolved.astNode
-            ) {
-                let declarationDoc = this.getScriptFromUri(resolved.astNode.getRoot().filePath)
+            const nodeToLocation = (astNode: ASTNode) => {
+                let declarationDoc = this.getScriptFromUri(astNode.getRoot().filePath)
                 if (!declarationDoc) return null;
-                result = {
+                return {
                     uri: declarationDoc.uri,
                     range: {
-                        start: declarationDoc.indexToLinePosition(resolved.astNode.startPos),
-                        end: declarationDoc.indexToLinePosition(resolved.astNode.endPos),
+                        start: declarationDoc.indexToLinePosition(astNode.startPos),
+                        end: declarationDoc.indexToLinePosition(astNode.endPos),
                     }
                 }
             }
 
-            return result;
+            if (resolved instanceof NamespaceDefinition) {
+                // if theres a place this is defined with a schema just return that one
+                // since its probably the most relevant/most canonical declaration
+                let statementWithSchema: NamespaceStatement | undefined;
+                let typeWithSchema: NamespaceTypeExpression | undefined; // omg that alignment is so satisfying
+                for (const schemaStatement of resolved.schemaStatements) {
+                    if (schemaStatement.parent?.parent instanceof NamespaceStatement) {
+                        statementWithSchema = schemaStatement.parent.parent;
+                    } else if (schemaStatement.parent?.parent instanceof NamespaceTypeExpression) {
+                        typeWithSchema = schemaStatement.parent.parent;
+                    }
+                }
+                if (statementWithSchema) return nodeToLocation(statementWithSchema);
+                if (typeWithSchema) return nodeToLocation(typeWithSchema);
+
+                // TODO(namespaces): if this namespace is only defined by its descendants, return statements of descendants
+                return resolved.astNode.map(n => nodeToLocation(n));
+            } 
+            else if ((isVariableEntry(resolved) || resolved.isUserDefinable()) && resolved.astNode instanceof ASTNode) {
+                return nodeToLocation(resolved.astNode);
+            }
+            return null;
         })
 
         conn.onRequest("textDocument/hover", (param: HoverParams) => {
