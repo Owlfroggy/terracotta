@@ -1168,10 +1168,11 @@ export class LanguageServer {
                 (node.keyInParent == "path" && (node.parent instanceof ImportStatement || node instanceof NamespaceStatement))
                 || ((node instanceof ImportStatement || node instanceof NamespaceStatement) && index >= node.keyword.endPos && index <= node.path.startPos)
                 || (node instanceof Token && node.parent instanceof NamespacePathExpression && (node.parent.parent instanceof ImportStatement || node.parent.parent instanceof NamespaceStatement))
+                || (node instanceof MissingExpression && node.parent instanceof NamespaceStatement && node.keyInParent == "path")
             ) {
                 let statement = (
                     (node instanceof Token) ? node.parent?.parent
-                    : (node instanceof NamespacePathExpression) ? node.parent
+                    : (node instanceof NamespacePathExpression || node instanceof MissingExpression) ? node.parent
                     : node
                 ) as ImportStatement | NamespaceStatement;
 
@@ -1200,6 +1201,7 @@ export class LanguageServer {
                 }
                 if (relevantNamespace != null) {
                     for (const [ident, def] of relevantNamespace.iterateMembers()) {
+                        if (!def.isNamespaceDefinition() || (statement instanceof NamespaceStatement && def.flags.isClosed)) continue;
                         // if this single case in the only thing declaring a certain namespace,
                         // hide this entry since it will only get in the way
                         if (
