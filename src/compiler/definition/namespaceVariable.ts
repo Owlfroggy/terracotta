@@ -26,6 +26,6 @@ export class NamespaceVariableDefinition extends Definition implements TypeStrin
     }
 
     toTypeString(): string {
-        return `var ${this.identifier}: ${this.type.toString()};`
+        return `var ${this.identifier}: ${this.type.toString()}`
     }   
 }

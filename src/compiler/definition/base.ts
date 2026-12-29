@@ -14,7 +14,7 @@ export enum DefinitionType {
 }
 
 export interface TypeStringifiable {
-  toTypeString(): string
+  toTypeString(flags?: {[key: string]: boolean | undefined}): string
 }
 
 export interface UserDefinable {

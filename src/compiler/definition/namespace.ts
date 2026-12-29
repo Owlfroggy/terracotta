@@ -266,9 +266,10 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 		return false;
 	}
 
-	toTypeString(): string {
+	toTypeString(flags?: {includeName?: boolean}): string {
+		if (this.flags.isClosed) return "namespace";
 		let displayName = "";
-		if (!this.identifier.startsWith("<")) { // bandaid fix of the century
+		if (flags?.includeName && !this.identifier.startsWith("<")) { // bandaid fix of the century
 			displayName = ` ${this.identifier}`;
 		}
 		let output = `namespace${displayName}{`
@@ -277,12 +278,17 @@ export class NamespaceDefinition extends Definition implements TypeStringifiable
 			if (m instanceof FunctionDefinition) {
 				if (m.signatures.length != 1) continue;
 				let params = m.signatures[0].params;
-				output += `function ${k}(${params.map(p => p.type).join(", ")}): ${m.defaultReturnType.toString()}`
+				output += `${m.flags.isProcess?"process":"function"} ${k}(${params.map(p => p.type).join(", ")})${m.flags.isProcess?'':`: ${m.defaultReturnType.toString()}`}`
+			} else if (m.isNamespaceDefinition()) {
+				output += m.toTypeString({includeName: true});
 			} else if (m.isTypeStringifiable()) {
-				output += m.toTypeString() + " ";
+				output += m.toTypeString();
 			}
+			output += "; ";
 		}
 		output = output.trimEnd()
+		if (output.charAt(output.length-1) == ";") 
+			output = output.slice(0,output.length-1);
 		return output+"}";
 	}
 }
