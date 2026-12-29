@@ -218,6 +218,11 @@ export const OVERRIDES: {
             "GetItemModel": "getModel",
             "SetAllItemTags": "setAllTags",
             " SetHeadTexture ": "setHeadTexture",
+            "SetUseCooldown": "setUseCooldown",
+            "GetUseCooldown": "getUseCooldown",
+            "SetItemCdGroup": "setCooldownGroup",
+            "GetItemCdGroup": "getCooldownGroup",
+
             "AppendValue": "append",
             "PopListValue": "pop",
             "ListLength": "len",
@@ -341,7 +346,9 @@ export const OVERRIDES: {
             "RemDialogInputID": "removeInput",
             "DialogColumns": "setColumnCount",
         },
-        "IF PLAYER": {},
+        "IF PLAYER": {
+            " NoItemCooldown ": "isItemNotOnCooldown"
+        },
         "IF ENTITY": {
             "HasCustomTag": "hasTag",
             "IsRidingEntity": "isRiding"
@@ -939,7 +946,17 @@ export const OVERRIDES: {
                     },
                     {name: "Amount to replace", type: Type.num, optional: true, plural: false},
                 ]}
-            ]
+            ],
+            "SetItemCooldown": [
+                {params: [
+                    {name: "Item to affect", type: Type.item, optional: false, plural: false},
+                    {name: "Cooldown in ticks", type: Type.num, optional: false, plural: false},
+                ]},
+                {params: [
+                    {name: "Cooldown group key", type: Type.str, optional: false, plural: false},
+                    {name: "Cooldown in ticks", type: Type.num, optional: false, plural: false},
+                ]},
+            ],
         },
         "SET VARIABLE": {
             // num
