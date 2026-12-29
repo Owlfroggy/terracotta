@@ -205,4 +205,23 @@ export class ConditionDefinition extends FunctionDefinition {
         def.defaultReturnType = Type.num;
         return casted;
     }
+
+    clone(): ConditionDefinition {
+        let c = super.clone() as ConditionDefinition;
+        Object.setPrototypeOf(c, ConditionDefinition.prototype)
+        c.compileIf = this.compileIf;
+        return c;
+    }
+
+    withCompilationBody(
+        compileIfBody: FunctionCompilationBody, 
+        expressionizedCompileBody: FunctionCompilationBody = (args, namedArgs, ctx, callNode, extraInfo) => {
+            let [item, code] = this.compileIf(args, namedArgs, ctx, callNode, extraInfo);
+            return expressionizeIfBlock(code, ctx);
+        }
+    ): this {
+        this.compileIf = compileIfBody;
+        this.compile = expressionizedCompileBody
+        return this;
+    }
 }

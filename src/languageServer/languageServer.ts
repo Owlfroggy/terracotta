@@ -30,7 +30,7 @@ import { TrackedScript } from "./trackedScript.ts";
 import { TrackedItemLibrary } from "./trackedItemLibrary.ts";
 import { MCNote } from "../util/note.ts";
 import { convertDFValue } from "./valueConverter.ts";
-import { FunctionDefinition } from "../compiler/definition/function.ts";
+import { ConditionDefinition, FunctionDefinition } from "../compiler/definition/function.ts";
 import { ValueDefinition } from "../compiler/definition/value.ts";
 import { PropertyDefinition } from "../compiler/definition/property.ts";
 import { Definition } from "../compiler/definition/base.ts";
@@ -211,7 +211,7 @@ function generateDefinitionCompletion(name: string, def: Definition, allowCallOr
         // if (isUnusable && tcConfig.rankBehavior == "hideInaccessible") { return }
         item = {
             label: name,
-            kind: (def as any).compileIf ? CompletionItemKind.Property : CompletionItemKind.Method,
+            kind: (def instanceof ConditionDefinition) ? CompletionItemKind.Property : CompletionItemKind.Method,
             commitCharacters: ["("],
             data: {
                 deprecationMessage: def.deprecationMessage
