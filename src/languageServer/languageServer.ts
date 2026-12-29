@@ -1323,8 +1323,10 @@ export class LanguageServer {
                 node instanceof TypeAssignmentExpression 
                 || node instanceof MultiTypeAssignmentExpression
                 || (node instanceof Token && node.type == TokenType.COLON && node.keyInParent == "colon")
-                || node.getClosestAncestor(TypeExpression) != null
-                || node.getClosestAncestor(MultiTypeAssignmentExpression) != null
+                || (node instanceof Token && node.parent instanceof TypeExpression && node.keyInParent == "type")
+                || (node.parent instanceof ListExpression && node.parent?.keyInParent == "subType")
+                || (node.keyInParent == "keyword" && node.parent instanceof FunctionTypeExpression)
+                || (node.keyInParent == "keyword" && node.parent instanceof NamespaceTypeExpression)
             ) {
                 includeGenerics = false;
                 items.push(...typeNameCompletions);
