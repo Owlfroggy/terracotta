@@ -480,7 +480,7 @@ const typeNameCompletions: CompletionItem[] = Object.entries(Type).map(([k, v]) 
     return k
 }).filter(v => v != null).map(n => ({
     label: n,
-    kind: CompletionItemKind.TypeParameter
+    kind: CompletionItemKind.Class
 }))
 
 const keywordCompletions: CompletionItem[] = KEYWORDS.map(kw => ({
