@@ -1519,13 +1519,17 @@ export class LanguageServer {
                 // variables
                 items.push(...generateVariableCompletions(envFrame, node.startPos));
 
+                function addFromDefinition(name: string, def: Definition) {
+                    items.push(generateDefinitionCompletion(name, def));
+                    if (def.isNamespaceDefinition()) alreadyAddedNamespaces.add(def);
+                }
+
                 // namespace members
                 let frame: EnvironmentFrame | null = envFrame;
                 let lastNamespace: NamespaceDefinition | null = null;
+                let alreadyAddedNamespaces: Set<NamespaceDefinition> = new Set();
                 while (frame != null) {
-                    for (const [ident, def] of frame.imports) {
-                        items.push(generateDefinitionCompletion(ident, def));
-                    }
+                    for (const [ident, def] of frame.imports) addFromDefinition(ident,def);
 
                     // TODO(namespaces): handle name conflicts more gracefully
                     // TODO(namespaces): handle processes correctly (remember that global namespace needs to be treated different from custom namespaces)
@@ -1534,7 +1538,7 @@ export class LanguageServer {
                             // namespaces parented to the global namespace need to be imported before they can be used
                             if (def instanceof NamespaceDefinition && frame.namespace.isGlobalNamespace() && !(lastNamespace && def.isAncestorOf(lastNamespace)))
                                 continue;
-                            items.push(generateDefinitionCompletion(name, def))
+                            addFromDefinition(name, def);
                         }
 
                         // if we skipped some namespaces since multiple segments were
@@ -1544,7 +1548,7 @@ export class LanguageServer {
                             let namespaceToCheck: NamespaceDefinition | null = lastNamespace.parent;
                             while (namespaceToCheck && namespaceToCheck != frame.namespace) {
                                 for (const [name, def] of namespaceToCheck.iterateMembers()) {
-                                    items.push(generateDefinitionCompletion(name, def))
+                                    addFromDefinition(name, def);
                                 }
                                 namespaceToCheck = namespaceToCheck.parent;
                             }
@@ -1556,6 +1560,35 @@ export class LanguageServer {
                     }
                     
                     frame = frame.parent;
+                }
+                // include top-level namespaces which are not yet imported and auto-import them if selected
+                for (const [name, def] of doc.workspace.typeProcessor.globalNamespace.iterateMembers()) {
+                    if (!def.isNamespaceDefinition() || alreadyAddedNamespaces.has(def)) continue;
+                    let item = generateDefinitionCompletion(name, def);
+
+                    let insertIndex = 0;
+                    let insertBefore = false;
+                    for (const statement of doc.compiler.ast) {
+                        if (!(statement instanceof ImportStatement)) break;
+                        // insert in alphabeticalish order
+                        if (statement.path instanceof NamespacePathExpression && statement.path.segments().toArray()[0].value.localeCompare(name) > 0) {
+                            let statementPosition = doc.indexToLinePosition(statement.startPos);
+                            insertIndex = statement.startPos - statementPosition.character;
+                            insertBefore = true;
+                            break;
+                        }
+                        insertIndex = statement.endPos;
+                    }
+                    if (!insertBefore && insertIndex > 0) {
+                        let newlineIndex = doc.contents.indexOf("\n", insertIndex);
+                        insertIndex = newlineIndex == -1 ? doc.contents.length : newlineIndex + 1;
+                    }
+                    let position = doc.indexToLinePosition(insertIndex);
+                    item.additionalTextEdits = [{
+                        range: {start: position, end: position},
+                        newText: `import ${name};\n`
+                    }];
+                    items.push(item);
                 }
 
                 // global functions/processes
