@@ -385,7 +385,8 @@ function gameValueEntries(target: TargetType, filter: (v: AD.GameValue) => boole
 
 export const BUILTIN_NAMESPACE_DEFAULT_STATES: {[identifier: string]: {
     members: [identifier: string, member: Definition][],
-    nameFunction?: FunctionDefinition | null
+    nameFunction?: FunctionDefinition | null,
+    isType?: boolean,
 }} = {};
 
 export function registerBuiltinNamespaces() {
@@ -650,19 +651,19 @@ function typeActionMembers(typeName: string): [identifier: string, member: Funct
     return members;
 }
 
-BUILTIN_NAMESPACE_DEFAULT_STATES.var = {members: typeActionMembers('var')};
-BUILTIN_NAMESPACE_DEFAULT_STATES.num = {members: [...typeActionMembers('num'), ...NUM_NAMESPACE_INJECTIONS]};
-BUILTIN_NAMESPACE_DEFAULT_STATES.str = {members: typeActionMembers('str')};
-BUILTIN_NAMESPACE_DEFAULT_STATES.txt = {members: typeActionMembers('txt')};
-BUILTIN_NAMESPACE_DEFAULT_STATES.vec = {members: [...typeActionMembers('vec'), ...VEC_NAMESPACE_INJECTIONS], nameFunction: VEC_CONSTRUCTOR};
-BUILTIN_NAMESPACE_DEFAULT_STATES.loc = {members: [...typeActionMembers('loc'), ...LOC_NAMESPACE_INJECTIONS], nameFunction: LOC_CONSTRUCTOR};
-BUILTIN_NAMESPACE_DEFAULT_STATES.snd = {members: typeActionMembers('snd'), nameFunction: SND_CONSTRUCTOR};
-BUILTIN_NAMESPACE_DEFAULT_STATES.pot = {members: typeActionMembers('pot'), nameFunction: POT_CONSTRUCTOR};
-BUILTIN_NAMESPACE_DEFAULT_STATES.par = {members: typeActionMembers('par'), nameFunction: PAR_CONSTRUCTOR};
-BUILTIN_NAMESPACE_DEFAULT_STATES.item = {members: typeActionMembers('item'), nameFunction: ITEM_CONSTRUCTOR};
-BUILTIN_NAMESPACE_DEFAULT_STATES.list = {members: typeActionMembers('list')};
-BUILTIN_NAMESPACE_DEFAULT_STATES.dict = {members: typeActionMembers('dict')};
-BUILTIN_NAMESPACE_DEFAULT_STATES.dialog = {members: typeActionMembers('dialog')};
+BUILTIN_NAMESPACE_DEFAULT_STATES.var = {members: typeActionMembers('var'), isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.num = {members: [...typeActionMembers('num'), ...NUM_NAMESPACE_INJECTIONS], isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.str = {members: typeActionMembers('str'), isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.txt = {members: typeActionMembers('txt'), isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.vec = {members: [...typeActionMembers('vec'), ...VEC_NAMESPACE_INJECTIONS], nameFunction: VEC_CONSTRUCTOR, isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.loc = {members: [...typeActionMembers('loc'), ...LOC_NAMESPACE_INJECTIONS], nameFunction: LOC_CONSTRUCTOR, isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.snd = {members: typeActionMembers('snd'), nameFunction: SND_CONSTRUCTOR, isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.pot = {members: typeActionMembers('pot'), nameFunction: POT_CONSTRUCTOR, isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.par = {members: typeActionMembers('par'), nameFunction: PAR_CONSTRUCTOR, isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.item = {members: typeActionMembers('item'), nameFunction: ITEM_CONSTRUCTOR, isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.list = {members: typeActionMembers('list'), isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.dict = {members: typeActionMembers('dict'), isType: true};
+BUILTIN_NAMESPACE_DEFAULT_STATES.dialog = {members: typeActionMembers('dialog'), isType: true};
 
 BUILTIN_NAMESPACE_DEFAULT_STATES.bvar = {members: typeActionMembers('bvar'), nameFunction: BVAR_CONSTRUCTOR};
 BUILTIN_NAMESPACE_DEFAULT_STATES.namespace = {members: NAMESPACE_REFLECTION_METHODS};

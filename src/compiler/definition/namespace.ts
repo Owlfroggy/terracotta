@@ -32,6 +32,10 @@ interface NamespaceDefinitionFlags {
      */
     isVirtual?: boolean,
 	/**
+	 * True if this namespace is attached to a type
+	 */
+	isType?: boolean,
+	/**
 	 * If true, users will be unable to add members to this namespace
 	 */
 	isClosed?: boolean,

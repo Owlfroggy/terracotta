@@ -285,22 +285,16 @@ function generateDefinitionCompletion(name: string, def: Definition, allowCallOr
         documentation = `\`\`\`tc\n${name}: ${def.type.toString()}\n\`\`\` \nThis property can be accessed and assigned to.`;
     }
     else if (def instanceof NamespaceDefinition) {
-        // TODO(namespaces): fix this
-        // let isTypeNamespace = (id in TYPE_NAMESPACES && id != "var");
-        let isTypeNamespace = false;
         item = {
             label: name,
-            kind: isTypeNamespace ? CompletionItemKind.Class : CompletionItemKind.Module,
-            commitCharacters: ["."],
-            documentation: isTypeNamespace ? {
-                kind: "markdown",
-                value: (TYPE_DESCRIPTIONS[name] ?? "") + `\n\nAccess this as a namespace (e.g. \`${name}.${Object.keys(def.members)[0]}\`) for related functions.`
-            } : 
-            def.nameFunction ? {
-                kind: "markdown",
-                value: def.nameFunction.description ?? ""
-            } : undefined
+            kind: def.flags.isType ? CompletionItemKind.Class : CompletionItemKind.Module,
+            commitCharacters: ["."]
         };
+        if (def.flags.isType) {
+            documentation = (TYPE_DESCRIPTIONS[name] ?? "") + `\n\nAccess this as a namespace (e.g. \`${name}.${Object.keys(def.members)[0]}\`) for related functions.`;
+        } else if (def.nameFunction) {
+            documentation = def.nameFunction.description ?? ""
+        }
     }
     else if (def instanceof NamespaceVariableDefinition) {
         item = {

@@ -321,7 +321,7 @@ export class TypeProcessor {
                 identifier, 
                 new NamespaceDefinition(identifier,data.nameFunction)
                     .addMembersFromEntries(data.members,true)
-                    .withFlags({isClosed: true})
+                    .withFlags({isClosed: true, isType: data.isType})
             );
         }
         // global namespace injections
