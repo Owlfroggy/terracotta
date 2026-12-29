@@ -688,6 +688,9 @@ export class LanguageServer {
                 else if (node instanceof FunctionTypeExpression) {
                     highlightNode(node.keyword, TokenHighlight.CLASS)
                 }
+                else if (node instanceof ParameterExpression) {
+                    highlightNode(node.name, TokenHighlight.PARAMETER);
+                }
                 // action tag names
                 else if (
                     node instanceof BinaryExpression 
@@ -732,6 +735,8 @@ export class LanguageServer {
                 if (typeHighlightNode && typeHighlightType && typeHighlightDef) {
                     if (typeHighlightType.matches(Type.function) && (forceTypeHighlight || !(typeHighlightType.data as FuncTypeData).definition.flags.dontSemanticHighlight)) {
                         highlightNode(typeHighlightNode, TokenHighlight.FUNCTION);
+                    } else if (isVariableEntry(typeHighlightDef) && typeHighlightDef.astNode instanceof ParameterExpression) {
+                        highlightNode(typeHighlightNode, TokenHighlight.PARAMETER);
                     } else if (typeHighlightType.matches(Type.namespace) && !(typeHighlightType.data as NamespaceTypeData).namespace.flags.isClosed) {
                         highlightNode(typeHighlightNode, TokenHighlight.NAMESPACE)
                     } else if (isVariableEntry(typeHighlightDef)) {
