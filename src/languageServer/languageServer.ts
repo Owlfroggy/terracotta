@@ -1151,7 +1151,19 @@ export class LanguageServer {
                 }
                 if (relevantNamespace != null) {
                     for (const [ident, def] of relevantNamespace.iterateMembers()) {
-                        if (token && ident == token.value) continue;
+                        // if this single case in the only thing declaring a certain namespace,
+                        // hide this entry since it will only get in the way
+                        if (
+                            // TODO(namespaces): make this detection less janky
+                            ident == token?.value 
+                            && (
+                                (statement instanceof NamespaceStatement && statement.chunk instanceof ChunkExpression && def.isNamespaceDefinition() && def.astNode.length == 1)
+                                || (statement.path instanceof NamespacePathExpression && token != statement.path.tokens[statement.path.tokens.length-1])
+                            )
+                        ) {
+                            continue;
+                        }
+                        
                         // only include namespaces in namespace statement
                         if (statement instanceof NamespaceStatement && !(def instanceof NamespaceDefinition)) {
                             continue;
