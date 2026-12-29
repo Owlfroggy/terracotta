@@ -309,9 +309,6 @@ function generateDefinitionCompletion(name: string, def: Definition, allowCallOr
             sortText: name,
         }
         let pathString = "";
-        if (def.parent instanceof NamespaceDefinition) {
-            pathString = `\n\nFull path: \`${def.parent.getStringifiedPath()}.${def.identifier}\``
-        }
         documentation = `\`\`\`tc\n${name}: ${def.type.toString()}\n\`\`\`${pathString}`;
         if (def.description) documentation = def.description + "\n\n" + documentation;
     }
@@ -319,6 +316,9 @@ function generateDefinitionCompletion(name: string, def: Definition, allowCallOr
         item = {label: "❌INTERNAL ERROR!❌"};
         documentation = `Could not generate completion item for definition of type ${def.constructor.name}`
     }
+    // if (def.parent instanceof NamespaceDefinition && !def.parent.isGlobalNamespace() && !def.parent.flags.isVirtual) {
+    //     documentation += `\n\`\`\`tc\n/* Full path:\n${def.parent.getStringifiedPath()}.${name}\n\`\`\``
+    // }
     item.documentation = {
         kind: "markdown",
         value: documentation
