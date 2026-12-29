@@ -104,3 +104,21 @@ export function visualizeNodeAncestors(node: ASTNode, prev: ASTNode | null = nul
     let thisNodeString = `${node.keyInParent} ${node}${cString}\n`;
     return (node.parent == null ? "" : visualizeNodeAncestors(node.parent, node)) + thisNodeString;
 }
+
+/** 
+ * Returns a sorted copy of `nodes`, `nodes` itself will not be modified
+ * 
+ * docs are ordered alphabetically by full file path,
+ * Nodes within a doc are sorted top to bottom
+ * */
+export function sortNodesByFileAndPos<T extends ASTNode>(nodes: T[]): T[] {
+    return [...nodes].sort(
+        (a, b) => {
+            let aPath = a.getRoot().filePath ?? "\uFFFFallback";
+            let bPath = b.getRoot().filePath ?? "\uFFFFallback";
+            let alphabeticResult = bPath.localeCompare(aPath);
+            if (alphabeticResult != 0) return alphabeticResult;
+            return b.startPos - a.startPos;
+        }
+    )
+}

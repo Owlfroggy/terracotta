@@ -7,13 +7,15 @@ export interface CommentHolder {
 /** 
  * Converts attached comments into a documentation string
  * Will return `undefined` if there are no comments that can be turned into documentation
+ * 
+ * If `extraSpacing` is true, `"\n\n"` will be inserted between tokens instead of `"\n"`
  */
-export function commentsToDocumentation(comments: Token[]): string | undefined {
+export function commentsToDocumentation(comments: Token[], extraSpacing: boolean = false): string | undefined {
     let out = "";
     for (const c of comments) {
         if (!(c.type == TokenType.MULTILINE_COMMENT)) continue;
         if (!(c.value.startsWith("*"))) continue;
-        if (out !== "") out += "\n";
+        if (out !== "") out += (extraSpacing ? "\n\n" : "\n");
         let formatted = c.value.split("\n").map(
             s => {
                 let trimmed = s.trim();

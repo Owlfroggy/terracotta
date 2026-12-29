@@ -8,10 +8,10 @@ import { ASTNode } from "../ast/astNode.ts";
 import { AccessExpression, AtomicExpression, BinaryExpression, BracketedAccessExpression, CallExpression, CallOrStartExpression, ChunkExpression, Expression, FunctionTypeExpression, GroupExpression, ListExpression, MissingExpression, MultiTypeAssignmentExpression, NamespacePathExpression, NamespaceTypeExpression, ParameterExpression, SelectionExpression, TypeAssignmentExpression, TypeExpression, VariableExpression } from "../ast/expression.ts";
 import { DictTypeData, FuncTypeData, MultiValueTypeData, NamespaceTypeData, Type } from "../typeProcessor/type.ts";
 import { EnvironmentFrame, isVariableEntry, TypeProcessor, VariableEntry, VariableId, VariableScope } from "../typeProcessor/typeProcessor.ts";
-import { AssignmentStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, ImportStatement, NamespaceStatement, NamespaceVariableStatement, RepeatStatement } from "../ast/statement.ts";
+import { AssignmentStatement, EventStatement, ExpressionStatement, ForStatement, FunctionStatement, ImportStatement, NamespaceStatement, NamespaceVariableStatement, RepeatStatement, SchemaStatement } from "../ast/statement.ts";
 import { HeaderType, tcEventToDf } from "../compiler/codeCompiler.ts";
 import { StringExtraData, Token, TokenType } from "../ast/token.ts";
-import { getActionDocumentation, getDFParamString, getEventDocumentation, getValueDocumentation, visualizeNodeAncestors } from "./utils.ts";
+import { getActionDocumentation, getDFParamString, getEventDocumentation, getValueDocumentation, sortNodesByFileAndPos, visualizeNodeAncestors } from "./utils.ts";
 import { expressionizeIfBlock, getAllowedParticleFields, isIdentifier, valueToTCString } from "../util/utils.ts";
 import { DFCodeblockName, DFRank, tcTypeToDF } from "../df/constants.ts";
 import { OVERRIDES } from "../data/overrides.ts";
@@ -37,6 +37,7 @@ import { Definition } from "../compiler/definition/base.ts";
 import { NamespaceDefinition } from "../compiler/definition/namespace.ts";
 import { NamespaceVariableDefinition } from "../compiler/definition/namespaceVariable.ts";
 import { existsSync } from "@std/fs/exists";
+import { commentsToDocumentation } from "../ast/documenter.ts";
 
 type ServerTCConfiguration = {
     dfRank: DFRank,
@@ -294,6 +295,25 @@ function generateDefinitionCompletion(name: string, def: Definition, allowCallOr
             documentation = (TYPE_DESCRIPTIONS[name] ?? "") + `\n\nAccess this as a namespace (e.g. \`${name}.${Object.keys(def.members)[0]}\`) for related functions.`;
         } else if (def.nameFunction) {
             documentation = def.nameFunction.description ?? ""
+        }
+
+        // make sure documentation is displayed in a deterministicish order
+        let comments = [...sortNodesByFileAndPos(def.astNode.flatMap(s=>s.attachedComments))];
+        // all schema-borne documentation intentioanlly goes at the end
+        let schema = def.getSchemaType();
+        if (schema?.matches(Type.namespace)) {
+            let schemaNodes = (schema?.data as NamespaceTypeData).namespace.astNode;
+            // not in the mood to make this code good, sowwy :<
+            comments.push(...sortNodesByFileAndPos(schemaNodes.flatMap(
+                s => s.parent?.parent instanceof SchemaStatement
+                    ? s.parent.parent.attachedComments
+                    : []
+            )));
+        }
+
+        let userDocs = commentsToDocumentation(comments, true);
+        if (userDocs !== undefined) {
+            documentation = userDocs + "\n\n" + documentation;
         }
     }
     else if (def instanceof NamespaceVariableDefinition) {
