@@ -255,7 +255,8 @@ export class CodeCompiler {
                 );
             }
             
-            if (name.value in this.env.types.globalNamespace.namespaces) {
+            let member = this.env.types.globalNamespace.getMember(name.value);
+            if (member?.isNamespaceDefinition() && member.flags.isClosed) {
                 this.reportError(
                     name, 
                     `${thingString} name '${name.value}' shadows a built-in namespace of the same name. The normal, original behavior of '${name.value}' will be inaccessible anywhere this ${thingString.toLowerCase()} is in scope.`
