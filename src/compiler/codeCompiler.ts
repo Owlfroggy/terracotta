@@ -62,7 +62,11 @@ type StatementContext = {
 }
 type ExpressionContext = {
     /** If present, compile temp vars with %uuid on the end */
-    perSelectedMode?: boolean
+    perSelectedMode?: boolean,
+    /** If present, this error message will be raised anywhere that user-defined variables are accessed in the expression */
+    errorOnUserVars?: string,
+    /** If present, this error message will be raised anywhere that user-defined functions are called in the expression */
+    errorOnUserFuncCalls?: string
 }
 
 function jsonize(line: CodeBlock[]): string {
@@ -612,7 +616,9 @@ export class CodeCompiler {
                 }
             }
         }
-
+        
+        if (definition.flags.isUserDefined && context.errorOnUserFuncCalls) this.reportError(getImprovedErrorNode(e), context.errorOnUserFuncCalls);
+        
         let [args, namedArgs, argCode] = this.compileArgsList(e.args, context, !definition.flags.manuallyCompilesNamedArgs);
 
         if (definition.action) {
@@ -943,6 +949,7 @@ export class CodeCompiler {
                     d.identifier = name;
                     return [new NamespaceValue(d), code, true];
                 } else {
+                    if (context.errorOnUserVars) this.reportError(expression, context.errorOnUserVars);
                     return [new VariableValue(namespace.getPrefix()+name,VariableScope.GLOBAL,memberType), code, true];
                 }
             }
@@ -955,6 +962,7 @@ export class CodeCompiler {
                 return [new NamespaceValue(definition,expression), code, true];
             }
             else if (definition instanceof NamespaceVariableDefinition) {
+                if (context.errorOnUserVars) this.reportError(expression, context.errorOnUserVars);
                 if (definition.parent instanceof NamespaceDefinition) {
                     return [new VariableValue(definition.parent.getPrefix()+definition.identifier,VariableScope.GLOBAL,definition.type,expression), code];
                 } else {
@@ -1221,7 +1229,9 @@ export class CodeCompiler {
                 );
             }
 
-            // 
+            if (context.errorOnUserVars)
+                this.reportError(e, context.errorOnUserVars);
+            
             return [new VariableValue(e.name.value, VariableScope[TokenType[e.scope.type]], undefined, e), []];
         }
         else if (e instanceof ListExpression) {
@@ -1304,6 +1314,7 @@ export class CodeCompiler {
                     } else if (resolved instanceof FunctionDefinition) {
                         return [new FunctionValue(resolved, undefined, e), []];
                     } else if (resolved instanceof NamespaceVariableDefinition) {
+                        if (context.errorOnUserVars) this.reportError(e, context.errorOnUserVars);
                         if (resolved.parent instanceof NamespaceDefinition) {
                             return [new VariableValue(resolved.parent.getPrefix()+resolved.identifier,VariableScope.GLOBAL,resolved.type,e), []];
                         } else {
@@ -1311,6 +1322,7 @@ export class CodeCompiler {
                             return [new MissingValue(e), []];
                         }
                     } else if (isVariableEntry(resolved)) {
+                        if (context.errorOnUserVars) this.reportError(e, context.errorOnUserVars);
                         return [new VariableValue(resolved.id.name, resolved.id.scope, resolved.type ?? undefined, e), []];
                     }
                     this.reportError(
@@ -2318,14 +2330,14 @@ export class CodeCompiler {
             }
             if (!valueExpr) continue;
 
-            let [val, code] = this.compileExpression(valueExpr,{});
+            let [val, code] = this.compileExpression(valueExpr,{
+                errorOnUserVars: "Namespace variable default value cannot rely on other variables\n(This will likely change in a future update)",
+                errorOnUserFuncCalls: "Namespace variable default value cannot call custom functions\n(This will likely change in a future update)",
+            });
 
             if (!(val.isTangible())) {
                 this.reportError(valueExpr,`${val.constructor.name} cannot be assigned to variables`,val);
                 continue;
-            }
-            if (!val.isCompileTimeConstant()) {
-                this.reportError(valueExpr,"Default value of namespace variable must be a compile-time constant",val)
             }
             let valType = val.getType(this.env.types);
             if (!(valType.isAssignableTo(member.type))) {

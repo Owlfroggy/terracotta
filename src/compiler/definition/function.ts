@@ -65,6 +65,11 @@ interface FunctionDefinitionFlags {
      * a type that could be used to access any number of compatbile functions
      */
     isVirtual?: boolean,
+    /**
+     * If true, this function is custom-made by the user.
+     * If `isVirtual` is true, this has no meaning (since you lose track of the original function)
+     */
+    isUserDefined?: boolean,
 
 
     // language server stuff

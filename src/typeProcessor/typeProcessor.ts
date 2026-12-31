@@ -939,7 +939,21 @@ export class TypeProcessor {
                 let astNode = m.astNode;
                 if (!astNode) continue;
                 if (!astNode.type && astNode.defaultValue) {
-                    m.type = this.genericizeBasedOnExpression(this.evaluateExpression(astNode.defaultValue), astNode.defaultValue);
+                    let exprType = this.evaluateExpression(astNode.defaultValue);
+                    let expectedType = namespace.getSchemaTypeOfMember(key);
+                    if (expectedType && !expectedType.matches(Type.any)) {
+                        if (exprType.isAssignableTo(expectedType)) {
+                            // if a schema is defined and the expr type is compatible, just use the schema type
+                            m.type = expectedType;
+                        } else {
+                            // if a schema is defined and the expr type is incompatible, use exact expr
+                            m.type = exprType
+                        }
+                    } 
+                    // otherwise do normal var definition genericization
+                    else {
+                        m.type = this.genericizeBasedOnExpression(exprType, astNode.defaultValue);
+                    }
                 }
             } else if (m.isNamespaceDefinition()) {
                 this.applyNamespaceDefaults(m);
@@ -1337,7 +1351,7 @@ export class TypeProcessor {
             .withReturnType(returnType)
             .withCompilationBody(isProcess ? COMPILE_START_PROCESS : COMPILE_CALL_FUNCTION)
             .withASTNode(statement)
-            .withFlags({isProcess,isReferenceable:true})
+            .withFlags({isProcess,isReferenceable:true,isUserDefined: true})
         );
     }
 
