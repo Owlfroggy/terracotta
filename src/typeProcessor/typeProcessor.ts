@@ -347,6 +347,18 @@ export class TypeProcessor {
         return type;
     }
 
+    /** genericizes dict and list type inference */
+    genericizeBasedOnExpression(type: Type, expr: Expression): Type {
+        if (
+            expr instanceof DictionaryExpression
+            || expr instanceof ListExpression
+        ) {
+            return this.genericizeType(type)
+        } else {
+            return type;
+        }
+    }
+
     /** 
      * Returns the existing namespace definition at this path, or
      * will create every non-existent layer in the path if the full
@@ -927,7 +939,7 @@ export class TypeProcessor {
                 let astNode = m.astNode;
                 if (!astNode) continue;
                 if (!astNode.type && astNode.defaultValue) {
-                    m.type = this.evaluateExpression(astNode.defaultValue);
+                    m.type = this.genericizeBasedOnExpression(this.evaluateExpression(astNode.defaultValue), astNode.defaultValue);
                 }
             } else if (m.isNamespaceDefinition()) {
                 this.applyNamespaceDefaults(m);
@@ -1013,15 +1025,7 @@ export class TypeProcessor {
                             }
                         }
                         else if (entry.assignmentVarPos == 0) {
-                            // genericize dict and list type inference
-                            if (
-                                entry.valueExpression instanceof DictionaryExpression
-                                || entry.valueExpression instanceof ListExpression
-                            ) {
-                                entry.type = this.genericizeType(exprType)
-                            } else {
-                                entry.type = exprType;
-                            }
+                            entry.type = this.genericizeBasedOnExpression(exprType, entry.valueExpression);
                         } else {
                             entry.type = Type.unknown;
                         }
