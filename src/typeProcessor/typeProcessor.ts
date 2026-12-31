@@ -1084,13 +1084,20 @@ export class TypeProcessor {
 
         // throw error if a schema type has been defined on this namespace by one of its ancestors
         // but the locally defined schema doesn't match
-        let expectedSchema = (namespace.getSchemaType()?.data as NamespaceTypeData)?.namespace?.schema;
-        if (
-            namespace.schema && expectedSchema && !namespace.schema.isAssignableTo(expectedSchema)
-            && namespace.parent && namespace.schemaStatements.length > 0
-        ) {
-            for (const s of namespace.schemaStatements) {
-                this.reportError(s,`Expected schema of type '${expectedSchema}', got '${namespace.schema}'`);
+        let appliedSchema = namespace.getSchemaType();
+        if (appliedSchema?.matches(Type.namespace)) {
+            let expectedSchema = (namespace.getSchemaType()?.data as NamespaceTypeData)?.namespace?.schema;
+            if (namespace.parent && namespace.schemaStatements.length > 0) {
+                if (namespace.schema && expectedSchema && !namespace.schema.isAssignableTo(expectedSchema)) {
+                    for (const s of namespace.schemaStatements) {
+                        this.reportError(s,`Expected schema of type '${expectedSchema}', got '${namespace.schema}'`);
+                    }
+                }
+                else if (namespace.schema && !expectedSchema) {
+                    for (const s of namespace.schemaStatements) {
+                        this.reportError(s,`Expected this namespace to have no schema, got a schema of type '${namespace.schema}'`);
+                    }
+                }
             }
         }
 
