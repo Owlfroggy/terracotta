@@ -2210,6 +2210,8 @@ export class CodeCompiler {
                     let namespace = (iteratorValueType.data as NamespaceTypeData).namespace;
                     if (!iteratorValue.isTangible() || !namespace.flags.isReferenceable) {
                         this.reportError(iteratorExpr,`This namespace cannot be iterated over`,iteratorValue);
+                    } else if (!namespace.schema) {
+                        this.reportError(iteratorExpr,`Only namespaces with schemas can be iterated over`,iteratorValue);
                     } else {
                         code.push(new ActionBlock(DFCodeblockName.REPEAT, {
                             action: "ForEach",
@@ -2217,18 +2219,14 @@ export class CodeCompiler {
                         }));
                         if (s.variableList.elementStartPositions.length > 1) {
                             expectedVars = 2;
-                            if (namespace.schema) {
-                                let [val, accessCode] = this.compileSingleAccessGet(iteratorValue,varValues[0],iteratorExpr,"member",exprContext);
-                                if (val.isTangible()) {
-                                    innerStatements?.unshift(...accessCode, new ActionBlock(DFCodeblockName.SET_VARIABLE,{
-                                        action: "=",
-                                        args: [varValues[1], val]
-                                    }))
-                                } else {
-                                    this.reportError(iteratorExpr, `This namespace cannot be iterated over using two variabes (cannot access non-tangible ${val.constructor.name})`)
-                                }
+                            let [val, accessCode] = this.compileSingleAccessGet(iteratorValue,varValues[0],iteratorExpr,"member",exprContext);
+                            if (val.isTangible()) {
+                                innerStatements?.unshift(...accessCode, new ActionBlock(DFCodeblockName.SET_VARIABLE,{
+                                    action: "=",
+                                    args: [varValues[1], val]
+                                }))
                             } else {
-                                this.reportError(s.variableList.elements[1], `Two-variable iteration can only be done on namespaces with schemas`,iteratorValue)
+                                this.reportError(iteratorExpr, `This namespace cannot be iterated over using two variabes (cannot access non-tangible ${val.constructor.name})`)
                             }
                         }
                     }

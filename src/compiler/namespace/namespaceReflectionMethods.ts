@@ -24,6 +24,10 @@ export const NAMESPACE_REFLECTION_METHODS: [identifier: string, def: FunctionDef
             if (!namespaceDef) {
                 return [new MissingValue(),code];
             }
+            if (!namespaceDef.schema) {
+                ctx.reportError(namespaceArg.astNode ?? callNode, "getMembers only works on namespaces that define schemas");
+                return [new MissingValue(),code];
+            }
             return [ctx.compiler.getNamespaceKeys(namespaceDef,callNode), code];
         })
     ],
@@ -44,6 +48,10 @@ export const NAMESPACE_REFLECTION_METHODS: [identifier: string, def: FunctionDef
             let code: CodeBlock[] = [];
             let namespaceDef = ctx.compiler.namespaceDefFromCodeValue(namespaceArg,code,ctx.tvp,namespaceArg.astNode ?? callNode);
             if (!namespaceDef || !args[1]?.isTangible()) {
+                return [new MissingValue(),code];
+            }
+            if (!namespaceDef.schema) {
+                ctx.reportError(namespaceArg.astNode ?? callNode, "hasMember only works on namespaces that define schemas");
                 return [new MissingValue(),code];
             }
             let keysVar = ctx.compiler.getNamespaceKeys(namespaceDef,callNode);
