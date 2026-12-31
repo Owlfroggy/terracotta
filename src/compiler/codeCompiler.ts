@@ -2356,6 +2356,7 @@ export class CodeCompiler {
         }
 
         if (shouldGenerateKeys) {
+            keys.sort((a, b) => a.toString().localeCompare(b.toString()))
             let variable = new VariableValue(`@__TC_NSK_${namespace.getStringifiedPath()}`,VariableScope.GLOBAL);
             namespaceInitCode.push(...this.compileListContents(variable, keys))
         }
