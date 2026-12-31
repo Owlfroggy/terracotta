@@ -112,6 +112,13 @@ export class CodeCompiler {
     errors: TCError[] = [];
     /** Namespaces whose keys have been requested by user-facing code */
     namespacesToKeyGen: Set<NamespaceDefinition> = new Set();
+    /** 
+     * If keys are ever requested on a variable namespace, set this to true to
+     * give up and gen keys for all schema-having namespaces just in case
+     * 
+     * // TODO(namespaces): optimize this so its smarter about which namespaces never could have ended up in variables
+     */
+    generateAllNamespaceKeys: boolean;
 
     readonly tempVarProvider = new TempVarProvider();
     readonly perSelectedTempVarProvider = new TempVarProvider("%uuid");
@@ -244,6 +251,7 @@ export class CodeCompiler {
      */
     getNamespaceKeys(namespace: NamespaceDefinition, astNode?: ASTNode): VariableValue {
         this.namespacesToKeyGen.add(namespace);
+        if (namespace.flags.isVirtual) this.generateAllNamespaceKeys = true;
         return new VariableValue(`@__TC_NSK_${namespace.getStringifiedPath()}`,VariableScope.GLOBAL,Type.list(Type.str),astNode);
     }
 
@@ -2297,7 +2305,11 @@ export class CodeCompiler {
     initNamespaceStuff(namespaceInitCode: CodeBlock[], namespace: NamespaceDefinition) {
         // TOOD(namespaces): use this.namespacesToKeyGen to only produce key lists for 
         // namespaces whose keys are accessed in the user's project code
-        let shouldGenerateKeys = namespace.flags.isReferenceable;
+        let shouldGenerateKeys = (
+            namespace.schema != null
+            && namespace.flags.isReferenceable
+            && (this.generateAllNamespaceKeys || this.namespacesToKeyGen.has(namespace))
+        );
 
         let keys: StringValue[] = [];
         for (const [key, member] of namespace.iterateMembers()) {
@@ -2363,10 +2375,9 @@ export class CodeCompiler {
     compile({outputFormat, splitToLength = -1}: {outputFormat: "GZIP" | "DFONLINE", splitToLength?: number}) {
         let declarationsToCompile = this.processLineDeclarations(this.ast);
         this.namespacesToKeyGen = new Set();
+        this.generateAllNamespaceKeys = false;
 
-        // init namespace variables & keys
         let namespaceInitCode: CodeBlock[] = [];
-        this.initNamespaceStuff(namespaceInitCode, this.env.types.globalNamespace);
         this.getLineEntry(DFCodeblockName.GAME_EVENT,"PlotStartup").code.push(namespaceInitCode);
 
         // compile functions and events
@@ -2382,6 +2393,10 @@ export class CodeCompiler {
                 ));
             }
         }
+
+        // init namespace variables & keys
+        this.initNamespaceStuff(namespaceInitCode, this.env.types.globalNamespace);
+
 
         //=- join code lines together and optimize them -=\\
 
