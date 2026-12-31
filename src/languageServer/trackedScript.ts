@@ -79,6 +79,7 @@ export class TrackedScript extends TrackedDocument {
                 
                 this.diagnostics.length = 0;
                 for (const error of [...this.lexer.errors, ...this.parser.errors, ...this.compiler.errors]) {
+                    if (error.getFilePath() != this.uri) continue;;
                     this.diagnostics.push({
                         message: error.message,
                         range: {
